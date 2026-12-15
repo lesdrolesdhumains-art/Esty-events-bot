@@ -13,4 +13,4 @@ if (launchedDirectly) {
   console.log('🔁 index.js : transfert de démarrage vers bot.js…');
   require('./bot.js');
 }
-module.exports = { title: '🏆 Les Drôles de Champions + Brawlhalla' };
+module.exports = { title: '🏆 Les Drôles de Champions + Drôles de Légendes' };
