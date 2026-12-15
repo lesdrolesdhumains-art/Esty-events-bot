@@ -4,7 +4,11 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {SlashCommandBuilder,ChannelType,MessageFlags,AttachmentBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require('discord.js');
 const {parisDay,chooseTime,chooseCard}=require('./legendes-core');
-const catalogue=require('./cards/catalogue.json');
+// Compatible avec les fichiers à la racine ou dans cards/.
+const cardDirs=[__dirname,path.join(__dirname,'cards')];
+const cataloguePath=cardDirs.map(dir=>path.join(dir,'catalogue.json')).find(file=>fs.existsSync(file));
+if(!cataloguePath)throw Error('catalogue.json introuvable : ajoute-le à côté de cartes.js ou dans cards/.');
+const catalogue=require(cataloguePath);
 const byId=new Map(catalogue.map(c=>[c.id,c]));
 const DEFAULT_CHANNEL='1513137267772751993';
 const E=MessageFlags.Ephemeral;
@@ -21,7 +25,7 @@ const admin=command('cartes-admin','Administration des Drôles de Légendes (pro
 const commands=[command('cartes','Consulter mes cartes légendaires'),command('collection','Voir le catalogue des cartes légendaires'),command('classement-cartes','Classement des collectionneurs'),command('profil','Voir ma progression de collection'),command('regles','Règles des Drôles de Légendes'),command('carte','Afficher une carte du catalogue').addIntegerOption(o=>o.setName('numero').setDescription('Numéro de carte').setMinValue(1).setRequired(true)),admin];
 function handles(i){return (i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName))||(i.isButton()&&i.customId.startsWith('ldh2:'))||((i.isButton()||i.isModalSubmit())&&i.customId.startsWith('ldh:'));}
 const code=n=>`LDH-${String(n).padStart(3,'0')}`;
-function cardPath(card){return path.join(__dirname,'cards',card.file);}
+function cardPath(card){return cardDirs.map(dir=>path.join(dir,card.file)).find(file=>fs.existsSync(file))||path.join(path.dirname(cataloguePath),card.file);}
 function render(card,dropId,{winner=null,preview=false,expired=false}={}){
  const title=preview?'🧪 Aperçu privé — Les Drôles de Légendes':winner?'🏆 Carte récupérée !':expired?'⌛ Apparition terminée':'👑 UNE DRÔLE DE LÉGENDE APPARAÎT !';
  const description=`**${code(card.id)} — ${card.title}**\n\n${preview?'Aperçu uniquement : aucune carte attribuée.':winner?`Carte remportée par <@${winner}> !`:expired?'Cette apparition est terminée.':'Le premier membre qui ne possède pas encore cette carte et clique sur le bouton la remporte !'}`;
@@ -30,7 +34,9 @@ function render(card,dropId,{winner=null,preview=false,expired=false}={}){
  return {embeds:[em],files:[new AttachmentBuilder(cardPath(card),{name:'carte.png'})],components:preview?[]:[row],...noMentions};
 }
 async function init(db,bot){pool=db;client=bot;guildId=process.env.GUILD_ID;
- if(catalogue.length!==byId.size||catalogue.some(c=>!fs.existsSync(cardPath(c))))throw Error('Catalogue des légendes incomplet ou IDs dupliqués');
+ if(catalogue.length!==byId.size)throw Error('IDs dupliqués dans catalogue.json');
+ const missing=catalogue.filter(c=>!fs.existsSync(cardPath(c)));
+ if(missing.length)throw Error('Images des légendes manquantes : '+missing.map(c=>c.file).join(', '));
  await pool.query(`CREATE TABLE IF NOT EXISTS ldh2_config(guild_id TEXT PRIMARY KEY,channel_id TEXT NOT NULL,paused BOOLEAN NOT NULL DEFAULT FALSE);
  CREATE TABLE IF NOT EXISTS ldh2_drops(guild_id TEXT NOT NULL, day TEXT NOT NULL, id TEXT NOT NULL UNIQUE, card_id INTEGER NOT NULL, planned_at TIMESTAMPTZ NOT NULL, attempted_at TIMESTAMPTZ, channel_id TEXT, message_id TEXT, winner_id TEXT, won_at TIMESTAMPTZ, expired BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY(guild_id,day));
  CREATE TABLE IF NOT EXISTS ldh2_collection(guild_id TEXT NOT NULL,user_id TEXT NOT NULL,card_id INTEGER NOT NULL,won_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(guild_id,user_id,card_id));`);
