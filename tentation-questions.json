@@ -1,0 +1,496 @@
+{
+  "version": "1.0",
+  "nom": "La Tentation des Drôles d'Humains",
+  "bot": "La Maîtresse du Jeu",
+  "titres": [
+    {
+      "nom": "Le Couple Indestructible",
+      "critere": "score_max"
+    },
+    {
+      "nom": "Le Couple à Problèmes",
+      "critere": "score_min"
+    }
+  ],
+  "regles_proposees": {
+    "score_par_epreuve": 10,
+    "score_total_max": 70,
+    "normalisation": "10 * somme_points / nombre_questions_evaluables. Exclure les questions passées par au moins un partenaire. Épreuve sans réponse évaluable : non classée.",
+    "minimum_questions_evaluables_par_epreuve": "Au moins la moitié des questions, arrondie au supérieur ; sinon couple non classé au général.",
+    "classement_general": "Somme des 7 scores non arrondis ; affichage à 2 décimales ; classement dévoilé uniquement en finale.",
+    "egalites": "Ex æquo pour chaque titre. Si tous les scores sont identiques, ne pas attribuer le titre Couple à Problèmes.",
+    "public": "Vote facultatif en épreuve 7, sans effet sur le score.",
+    "passer": "Autorisé sans justification, sans révéler une réponse isolée.",
+    "tentateurs": false,
+    "cartes_problemes": false
+  },
+  "epreuves": [
+    {
+      "id": "E1",
+      "titre": "La vérité qui dérange",
+      "type": "choix_partenaire",
+      "introduction": "Deux partenaires, deux versions de l’histoire. La production attend vos réponses !",
+      "bareme": "1 si le même membre est désigné, sinon 0. Comparer les identifiants Discord, pas les positions des boutons.",
+      "questions": [
+        {
+          "id": "E1Q01",
+          "question": "Qui aime le plus l'autre ?"
+        },
+        {
+          "id": "E1Q02",
+          "question": "Qui fait le plus d'efforts dans votre relation ?"
+        },
+        {
+          "id": "E1Q03",
+          "question": "Qui est le plus jaloux ?"
+        },
+        {
+          "id": "E1Q04",
+          "question": "Qui prend le plus souvent l'autre pour acquis ?"
+        },
+        {
+          "id": "E1Q05",
+          "question": "Qui a le plus mauvais caractère ?"
+        },
+        {
+          "id": "E1Q06",
+          "question": "Qui est le plus souvent responsable de vos disputes ?"
+        },
+        {
+          "id": "E1Q07",
+          "question": "Qui est le plus susceptible d'aller voir ailleurs ?"
+        },
+        {
+          "id": "E1Q08",
+          "question": "Qui a le plus besoin d'attention ?"
+        },
+        {
+          "id": "E1Q09",
+          "question": "Qui est le plus doué pour retourner une situation à son avantage ?"
+        },
+        {
+          "id": "E1Q10",
+          "question": "Qui souffrirait le plus si votre relation se terminait ?"
+        }
+      ],
+      "choix": [
+        "partenaire_1",
+        "partenaire_2"
+      ]
+    },
+    {
+      "id": "E2",
+      "titre": "Fidélité ou infidélité ?",
+      "type": "choix_unique",
+      "introduction": "Où commence la tromperie ? La production a quelques situations à vous soumettre…",
+      "bareme": "1 si les réponses sont identiques, sinon 0.",
+      "questions": [
+        {
+          "id": "E2Q01",
+          "question": "Flirter avec quelqu'un d'autre uniquement pour rigoler."
+        },
+        {
+          "id": "E2Q02",
+          "question": "Supprimer une conversation pour éviter une dispute avec son partenaire."
+        },
+        {
+          "id": "E2Q03",
+          "question": "Appeler une autre personne « mon cœur » ou « mon bébé »."
+        },
+        {
+          "id": "E2Q04",
+          "question": "Entretenir quotidiennement une conversation avec son ex."
+        },
+        {
+          "id": "E2Q05",
+          "question": "Avoir un crush sur quelqu'un d'autre sans jamais passer à l'acte."
+        },
+        {
+          "id": "E2Q06",
+          "question": "Se faire passer pour célibataire auprès d'une nouvelle rencontre."
+        },
+        {
+          "id": "E2Q07",
+          "question": "Envoyer des photos de soi dans le but de séduire quelqu'un d'autre."
+        },
+        {
+          "id": "E2Q08",
+          "question": "Entretenir une relation ambiguë avec quelqu'un parce qu'on aime recevoir son attention."
+        },
+        {
+          "id": "E2Q09",
+          "question": "Embrasser quelqu'un d'autre lors d'une soirée, sous l'effet de l'alcool."
+        },
+        {
+          "id": "E2Q10",
+          "question": "Confier ses problèmes de couple à une personne qui cherche ouvertement à nous séduire."
+        }
+      ],
+      "choix": [
+        "Fidélité (ce n'est pas tromper)",
+        "Infidélité"
+      ]
+    },
+    {
+      "id": "E3",
+      "titre": "Le choix impossible",
+      "type": "choix_unique",
+      "introduction": "Deux possibilités, aucun compromis. Il va falloir choisir !",
+      "bareme": "1 si les réponses sont identiques, sinon 0.",
+      "questions": [
+        {
+          "id": "E3Q01",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Une relation passionnelle avec beaucoup de disputes",
+            "Une relation stable mais sans passion"
+          ]
+        },
+        {
+          "id": "E3Q02",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Aimer davantage son partenaire",
+            "Être davantage aimé par son partenaire"
+          ]
+        },
+        {
+          "id": "E3Q03",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Pardonner une tromperie",
+            "Quitter l'amour de sa vie"
+          ]
+        },
+        {
+          "id": "E3Q04",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Un partenaire très jaloux mais attentionné",
+            "Un partenaire peu jaloux mais distant"
+          ]
+        },
+        {
+          "id": "E3Q05",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Une vérité qui fait mal",
+            "Un mensonge qui protège"
+          ]
+        },
+        {
+          "id": "E3Q06",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Être la priorité de son partenaire",
+            "Conserver une totale indépendance"
+          ]
+        },
+        {
+          "id": "E3Q07",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Découvrir une infidélité physique",
+            "Découvrir une infidélité émotionnelle"
+          ]
+        },
+        {
+          "id": "E3Q08",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Un partenaire qui parle beaucoup mais agit peu",
+            "Un partenaire qui parle peu mais agit beaucoup"
+          ]
+        },
+        {
+          "id": "E3Q09",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Connaître absolument tous les secrets de son partenaire",
+            "Lui faire confiance sans tout savoir"
+          ]
+        },
+        {
+          "id": "E3Q10",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Un partenaire qui ne dit jamais « je t'aime » mais le prouve",
+            "Un partenaire qui le dit quotidiennement mais le montre rarement"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "titre": "Le classement de la discorde",
+      "type": "classement",
+      "introduction": "Vous vous aimez, mais avez-vous les mêmes priorités ?",
+      "bareme": "4 positions identiques = 1 ; 2 positions identiques = 0,5 ; 0 ou 1 = 0. Trois positions identiques sont impossibles avec quatre éléments distincts.",
+      "questions": [
+        {
+          "id": "E4Q01",
+          "question": "Les piliers du couple",
+          "choix": [
+            "La fidélité",
+            "La confiance",
+            "La communication",
+            "La passion"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q02",
+          "question": "Les preuves d'amour",
+          "choix": [
+            "Les cadeaux",
+            "Les attentions",
+            "Les déclarations d'amour",
+            "Le temps passé ensemble"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q03",
+          "question": "Les pires défauts",
+          "choix": [
+            "La jalousie",
+            "L'égoïsme",
+            "Le mensonge",
+            "La possessivité"
+          ],
+          "consigne": "Du plus grave ou blessant au moins grave ou blessant."
+        },
+        {
+          "id": "E4Q04",
+          "question": "Les priorités dans la vie",
+          "choix": [
+            "Le couple",
+            "La famille",
+            "Les amis",
+            "Le travail"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q05",
+          "question": "Les comportements les plus blessants",
+          "choix": [
+            "Mentir",
+            "Ignorer",
+            "Rabaisser",
+            "Trahir"
+          ],
+          "consigne": "Du plus grave ou blessant au moins grave ou blessant."
+        },
+        {
+          "id": "E4Q06",
+          "question": "Les qualités du partenaire idéal",
+          "choix": [
+            "Être fidèle",
+            "Être drôle",
+            "Être attentionné",
+            "Être ambitieux"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q07",
+          "question": "Les pires trahisons",
+          "choix": [
+            "L'infidélité physique",
+            "L'infidélité émotionnelle",
+            "Les mensonges répétés",
+            "La divulgation d'un secret"
+          ],
+          "consigne": "Du plus grave ou blessant au moins grave ou blessant."
+        },
+        {
+          "id": "E4Q08",
+          "question": "Les besoins amoureux",
+          "choix": [
+            "L'affection",
+            "La liberté",
+            "La sécurité",
+            "La reconnaissance"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q09",
+          "question": "Les raisons de quitter quelqu'un",
+          "choix": [
+            "Le manque d'amour",
+            "Le manque d'efforts",
+            "L'infidélité",
+            "Le manque de respect"
+          ],
+          "consigne": "Du plus important au moins important."
+        },
+        {
+          "id": "E4Q10",
+          "question": "Les meilleures façons de se réconcilier",
+          "choix": [
+            "Présenter ses excuses",
+            "Discuter",
+            "Faire un geste attentionné",
+            "Laisser du temps"
+          ],
+          "consigne": "Du plus efficace au moins efficace."
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "titre": "Le miroir des défauts",
+      "type": "miroir_texte",
+      "introduction": "On a tous des défauts… Encore faut-il en avoir conscience !",
+      "bareme": "Deux comparaisons croisées, chacune validée manuellement : 0,5 si concordance, 0 sinon. Maximum 1 par question.",
+      "questions": [
+        {
+          "id": "E5Q01",
+          "question": "Quel est ton plus gros défaut ?",
+          "question_partenaire": "Quel est le plus gros défaut de ton partenaire ?"
+        },
+        {
+          "id": "E5Q02",
+          "question": "Quelle est ta plus grande qualité ?",
+          "question_partenaire": "Quelle est la plus grande qualité de ton partenaire ?"
+        },
+        {
+          "id": "E5Q03",
+          "question": "Quel est ton comportement le plus agaçant ?",
+          "question_partenaire": "Quel est le comportement le plus agaçant de ton partenaire ?"
+        },
+        {
+          "id": "E5Q04",
+          "question": "Sur quel sujet es-tu le plus susceptible ?",
+          "question_partenaire": "Sur quel sujet ton partenaire est-il le plus susceptible ?"
+        },
+        {
+          "id": "E5Q05",
+          "question": "Quel reproche mérites-tu le plus souvent ?",
+          "question_partenaire": "Quel reproche ton partenaire mérite-t-il le plus souvent ?"
+        }
+      ]
+    },
+    {
+      "id": "E6",
+      "titre": "La jalousie a ses limites",
+      "type": "note_0_10",
+      "introduction": "De 0 à 10, à quel point cette situation te rendrait-elle jaloux ou jalouse ?",
+      "bareme": "Écart absolu 0–1 = 1 ; 2–3 = 0,5 ; 4–10 = 0.",
+      "questions": [
+        {
+          "id": "E6Q01",
+          "question": "Ton partenaire passe toute sa soirée en vocal avec une autre personne."
+        },
+        {
+          "id": "E6Q02",
+          "question": "Son ex lui envoie un message pour lui souhaiter son anniversaire."
+        },
+        {
+          "id": "E6Q03",
+          "question": "Ton partenaire complimente régulièrement le physique d'une autre personne."
+        },
+        {
+          "id": "E6Q04",
+          "question": "Une personne lui envoie régulièrement des cœurs en privé."
+        },
+        {
+          "id": "E6Q05",
+          "question": "Ton partenaire possède un surnom affectueux avec quelqu'un d'autre."
+        },
+        {
+          "id": "E6Q06",
+          "question": "Ton partenaire part en vacances avec ses amis, dont son ex."
+        },
+        {
+          "id": "E6Q07",
+          "question": "Une personne qui a ouvertement un crush sur ton partenaire lui offre un cadeau."
+        },
+        {
+          "id": "E6Q08",
+          "question": "Ton partenaire te raconte qu'une autre personne correspond parfaitement à son idéal physique."
+        }
+      ],
+      "choix": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "id": "E7",
+      "titre": "Le procès du couple",
+      "type": "verdict",
+      "introduction": "Bienvenue au tribunal de l’amour, où la mauvaise foi n’est pas une circonstance atténuante.",
+      "bareme": "1 si les verdicts sont identiques, sinon 0. Le vote du public ne compte pas dans le score.",
+      "questions": [
+        {
+          "id": "E7Q01",
+          "titre": "Le jeu vidéo ou l'amour",
+          "question": "A passe toutes ses soirées à jouer aux jeux vidéo. B lui reproche de ne pas lui consacrer suffisamment de temps. A estime avoir le droit de profiter librement de ses loisirs."
+        },
+        {
+          "id": "E7Q02",
+          "titre": "Le téléphone interdit",
+          "question": "B fouille le téléphone de A sans autorisation et découvre une conversation ambiguë. A reproche à B d'avoir violé son intimité. B estime que ses soupçons étaient justifiés."
+        },
+        {
+          "id": "E7Q03",
+          "titre": "L'ex qui ne disparaît jamais",
+          "question": "A entretient une amitié avec son ex. B lui demande de couper contact, car cette relation le met mal à l'aise. A refuse par principe."
+        },
+        {
+          "id": "E7Q04",
+          "titre": "Le silence radio",
+          "question": "Après une dispute, A ne donne plus aucune nouvelle pendant 24 heures pour éviter d'aggraver la situation. B considère ce silence comme une punition et un manque de respect."
+        },
+        {
+          "id": "E7Q05",
+          "titre": "La soirée entre amis",
+          "question": "A avait prévu une soirée avec B, mais annule au dernier moment pour rejoindre ses amis qu'il n'a pas vus depuis longtemps. B se sent relégué au second plan."
+        },
+        {
+          "id": "E7Q06",
+          "titre": "Les problèmes étalés",
+          "question": "A raconte ses disputes de couple à ses amis pour obtenir des conseils. B découvre que plusieurs personnes connaissent désormais des détails intimes de leur relation et se sent trahi."
+        },
+        {
+          "id": "E7Q07",
+          "titre": "La mauvaise blague",
+          "question": "A taquine régulièrement B sur un sujet dont il connaît la sensibilité. Lorsque B se vexe, A lui reproche de manquer d'humour et de prendre les choses trop à cœur."
+        },
+        {
+          "id": "E7Q08",
+          "titre": "Le manque d'attention",
+          "question": "B reproche à A de ne jamais prendre l'initiative d'envoyer des messages ou de proposer des moments ensemble. A estime que son amour ne devrait pas être remis en question simplement parce qu'il est moins démonstratif."
+        },
+        {
+          "id": "E7Q09",
+          "titre": "Le mensonge pour éviter les problèmes",
+          "question": "A ment à B sur la personne avec laquelle il a passé sa soirée, car il savait que cela provoquerait une dispute. B considère que le mensonge est plus grave que la soirée elle-même."
+        },
+        {
+          "id": "E7Q10",
+          "titre": "Le double discours",
+          "question": "A s'autorise des comportements qu'il n'accepterait pas de la part de B. Lorsqu'on lui fait remarquer cette contradiction, A affirme que le contexte est différent."
+        }
+      ],
+      "choix": [
+        "A a tort",
+        "B a tort",
+        "Les deux ont tort",
+        "Aucun des deux n'a tort"
+      ]
+    }
+  ]
+}

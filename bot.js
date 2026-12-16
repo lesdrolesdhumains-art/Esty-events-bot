@@ -1,6 +1,6 @@
 'use strict';
 // Point d'entrée principal d'ecloudserv : MAIN_FILE=bot.js (ne pas modifier).
-console.log('🚀 Maîtresse du Jeu : Champions + Drôles de Légendes');
+console.log('🚀 Maîtresse du Jeu : Champions + Drôles de Légendes + Tentation');
 require('dotenv').config();
 const crypto=require('node:crypto');
 const {
@@ -9,6 +9,7 @@ const {
 }=require('discord.js');
 const commands=require('./commands');
 const cartes=require('./cartes');
+const tentation=require('./tentation');
 const database=require('./champion-db');
 const bank=require('./banque');
 const {wordsOf,showWords,qualified,finalPoints,initialState,isStaff,canBuzz}=require('./champion-core');
@@ -450,6 +451,7 @@ async function tick(){
 }
 client.on(Events.InteractionCreate,async i=>{
  try{
+  if(tentation.handles(i)) return await tentation.handle(i); // Inclut les boutons et formulaires en MP.
   if(!i.guildId||i.guildId!==GUILD)return;
   if(cartes.handles(i)) return await cartes.handle(i);
   if(i.isChatInputCommand() && i.commandName==='champion')return await doChat(i);
@@ -466,8 +468,8 @@ client.once(Events.ClientReady,async ready=>{
  try{
   const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);
   // Cette synchronisation REMPLACE les anciennes commandes du serveur /roue /probleme /animation.
-  await rest.put(Routes.applicationGuildCommands(ready.user.id,GUILD),{body:[...commands,...cartes.commands].map(c=>c.toJSON())});
-  console.log('✅ Champions et Drôles de Légendes synchronisés.');
+  await rest.put(Routes.applicationGuildCommands(ready.user.id,GUILD),{body:[...commands,...cartes.commands,...tentation.commands].map(c=>c.toJSON())});
+  console.log('✅ Champions, Drôles de Légendes et Tentation synchronisés.');
  }catch(e){console.error('❌ Échec synchronisation des commandes :',e);}
  cartes.start();
  // Le minuteur ne reprend pas à l’aveugle après redémarrage : /champion partie reprendre.
@@ -477,6 +479,7 @@ client.once(Events.ClientReady,async ready=>{
  try{
   await database.init();
   await cartes.init(database.pool,client);
+  await tentation.init(database.pool,client);
   const s=await state();
   if(s.status==='running'){s.status='paused';await persist(s);console.log('⏸️ Partie sauvegardée mise en pause après redémarrage.');}
   await client.login(process.env.DISCORD_TOKEN);
