@@ -5,7 +5,10 @@ const fresh=(channel,season)=>({channel,season,phase:'inscriptions',signupVersio
 const same=(a,b)=>a===b;
 function points(q,a,b,manual){
  if(a==null||b==null||a==='skip'||b==='skip')return null;
- if(q.e==='E5')return manual??undefined;
+ if(q.e==='E5'){
+  if(![a,b].every(v=>Array.isArray(v)&&v.length===2&&v.every(x=>Number.isInteger(x)&&x>=0&&x<q.choix.length)))return undefined;
+  return (a[0] === b[1] ? .5 : 0) + (a[1] === b[0] ? .5 : 0);
+ }
  if(q.e==='E4'){const n=a.filter((x,i)=>x===b[i]).length;return n===4?1:n===2?.5:0;}
  if(q.e==='E6'){const d=Math.abs(a-b);return d<=1?1:d<=3?.5:0;}
  return same(a,b)?1:0;
@@ -21,10 +24,18 @@ function resolvePair(s,id,{femme,homme,token,preferMissing=false,round}={}){
  throw Error('Plusieurs binômes : précise la femme et/ou l’homme du binôme.');
 }
 function standings(s){return s.couples.filter(c=>!c.withdrawn).map(c=>{
- const by=bank.map(e=>{const ps=e.questions.map(q=>{const r=s.rounds[q.id];if(!r?.revealed)return null;return points({...q,e:e.id},r.answers[answerKey(r,c,c.a)],r.answers[answerKey(r,c,c.b)],r.manual[manualKey(r,c)]);}).filter(x=>typeof x==='number');return {id:e.id,n:ps.length,min:Math.ceil(e.questions.length/2),score:ps.length?10*ps.reduce((a,b)=>a+b,0)/ps.length:null};});
+ const by=bank.map(e=>{const ps=e.questions.map(q=>{const r=s.rounds[q.id];if(!r?.revealed)return null;return points({...q,e:e.id},r.answers[answerKey(r,c,c.a)],r.answers[answerKey(r,c,c.b)],r.manual?.[manualKey(r,c)]);}).filter(x=>typeof x==='number');return {id:e.id,n:ps.length,min:Math.ceil(e.questions.length/2),score:ps.length?10*ps.reduce((a,b)=>a+b,0)/ps.length:null};});
  return {c,by,eligible:by.every(e=>e.n>=e.min),total:by.reduce((a,b)=>a+(b.score??0),0)};
  }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.total-a.total);}
 function titles(rows){const r=rows.filter(x=>x.eligible);if(r.length<2)return {top:[],bottom:[]};const eq=(a,b)=>Math.abs(a-b)<1e-8;return {top:r.filter(x=>eq(x.total,r[0].total)),bottom:eq(r[0].total,r.at(-1).total)?[]:r.filter(x=>eq(x.total,r.at(-1).total))};}
+function setMirrorChoice(q,r,c,id,field,value){
+ if(q.e!=='E5'||![0,1].includes(field)||!Number.isInteger(value)||value<0||value>=q.choix.length)throw Error('Choix invalide.');
+ const k=answerKey(r,c,id);
+ r.drafts??={};
+ const previous=r.drafts[k]??(Array.isArray(r.answers[k])?r.answers[k]:[null,null]);
+ const a=[...previous];a[field]=value;r.drafts[k]=a;
+ return a.every(x=>Number.isInteger(x))?a:null;
+}
 function parseRanking(s){const v=s.trim().replace(/\s+/g,'').split(/[,;>/-]/).map(Number);if(v.length!==4||new Set(v).size!==4||v.some(x=>!Number.isInteger(x)||x<1||x>4))throw Error('Indique les 4 numéros dans l’ordre, ex. 3,1,4,2.');return v.map(x=>x-1);}
 function assertSignupRole(config,roles,side){
  if(!config?.femmes||!config?.hommes||config.femmes===config.hommes)throw Error('Rôles non configurés. La production doit ouvrir une nouvelle saison.');
@@ -63,4 +74,4 @@ function choosePartner(s,id,target,side){
  if(mutual)c.mutual=true;
  return {c,created,mutual};
 }
-module.exports={signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,titles,parseRanking,assertSignupRole};
+module.exports={setMirrorChoice,signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,titles,parseRanking,assertSignupRole};

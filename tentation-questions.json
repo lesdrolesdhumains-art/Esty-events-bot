@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "nom": "La Tentation des Drôles d'Humains",
   "bot": "La Maîtresse du Jeu",
   "titres": [
@@ -71,6 +71,14 @@
         {
           "id": "E1Q10",
           "question": "Qui souffrirait le plus si votre relation se terminait ?"
+        },
+        {
+          "id": "E1Q11",
+          "question": "Qui est le plus doué pour séduire ?"
+        },
+        {
+          "id": "E1Q12",
+          "question": "Qui est le plus susceptible d'utiliser son charme pour obtenir ce qu'il veut ?"
         }
       ],
       "choix": [
@@ -124,6 +132,10 @@
         {
           "id": "E2Q10",
           "question": "Confier ses problèmes de couple à une personne qui cherche ouvertement à nous séduire."
+        },
+        {
+          "id": "E2Q11",
+          "question": "Faire des rêves érotiques sur son ex."
         }
       ],
       "choix": [
@@ -216,6 +228,14 @@
           "choix": [
             "Un partenaire qui ne dit jamais « je t'aime » mais le prouve",
             "Un partenaire qui le dit quotidiennement mais le montre rarement"
+          ]
+        },
+        {
+          "id": "E3Q11",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Une complicité émotionnelle exceptionnelle",
+            "Une alchimie physique incroyable"
           ]
         }
       ]
@@ -336,40 +356,111 @@
             "Laisser du temps"
           ],
           "consigne": "Du plus efficace au moins efficace."
+        },
+        {
+          "id": "E4Q11",
+          "question": "Les ingrédients d'une relation passionnée",
+          "choix": [
+            "Le désir",
+            "La complicité",
+            "La tendresse",
+            "La spontanéité"
+          ],
+          "consigne": "Du plus important au moins important."
         }
       ]
     },
     {
       "id": "E5",
       "titre": "Le miroir des défauts",
-      "type": "miroir_texte",
+      "type": "miroir_choix",
       "introduction": "On a tous des défauts… Encore faut-il en avoir conscience !",
-      "bareme": "Deux comparaisons croisées, chacune validée manuellement : 0,5 si concordance, 0 sinon. Maximum 1 par question.",
+      "bareme": "Deux comparaisons croisées automatiques : 0,5 si concordance, 0 sinon. Maximum 1 par question.",
       "questions": [
         {
           "id": "E5Q01",
           "question": "Quel est ton plus gros défaut ?",
-          "question_partenaire": "Quel est le plus gros défaut de ton partenaire ?"
+          "question_partenaire": "Quel est le plus gros défaut de ton partenaire ?",
+          "choix": [
+            "Jalousie",
+            "Possessivité",
+            "Susceptibilité",
+            "Égoïsme",
+            "Entêtement",
+            "Impatience",
+            "Mauvaise foi",
+            "Rancune",
+            "Manque de communication",
+            "Manque d’attention"
+          ]
         },
         {
           "id": "E5Q02",
           "question": "Quelle est ta plus grande qualité ?",
-          "question_partenaire": "Quelle est la plus grande qualité de ton partenaire ?"
+          "question_partenaire": "Quelle est la plus grande qualité de ton partenaire ?",
+          "choix": [
+            "Fidélité",
+            "Humour",
+            "Générosité",
+            "Sincérité",
+            "Bienveillance",
+            "Patience",
+            "Tendresse",
+            "Écoute",
+            "Loyauté",
+            "Spontanéité"
+          ]
         },
         {
           "id": "E5Q03",
           "question": "Quel est ton comportement le plus agaçant ?",
-          "question_partenaire": "Quel est le comportement le plus agaçant de ton partenaire ?"
+          "question_partenaire": "Quel est le comportement le plus agaçant de ton partenaire ?",
+          "choix": [
+            "Bouder",
+            "Vouloir toujours avoir raison",
+            "Répondre tardivement aux messages",
+            "Chercher les problèmes",
+            "Faire des reproches constamment",
+            "Être de mauvaise foi",
+            "Ignorer l’autre",
+            "Faire des blagues blessantes",
+            "Ne jamais reconnaître ses torts",
+            "Faire des crises de jalousie"
+          ]
         },
         {
           "id": "E5Q04",
           "question": "Sur quel sujet es-tu le plus susceptible ?",
-          "question_partenaire": "Sur quel sujet ton partenaire est-il le plus susceptible ?"
+          "question_partenaire": "Sur quel sujet ton partenaire est-il le plus susceptible ?",
+          "choix": [
+            "Physique",
+            "Caractère",
+            "Anciennes relations",
+            "Jalousie",
+            "Intelligence",
+            "Façon d’aimer",
+            "Manque d’attention",
+            "Fréquentations",
+            "Habitudes",
+            "Fait d’avoir tort"
+          ]
         },
         {
           "id": "E5Q05",
           "question": "Quel reproche mérites-tu le plus souvent ?",
-          "question_partenaire": "Quel reproche ton partenaire mérite-t-il le plus souvent ?"
+          "question_partenaire": "Quel reproche ton partenaire mérite-t-il le plus souvent ?",
+          "choix": [
+            "Tu ne fais pas assez d'efforts.",
+            "Tu ne donnes pas assez d'attention.",
+            "Tu es trop jaloux.",
+            "Tu ne communiques pas assez.",
+            "Tu es trop susceptible.",
+            "Tu veux toujours avoir raison.",
+            "Tu ne reconnais jamais tes torts.",
+            "Tu ne prends pas assez d'initiatives.",
+            "Tu prends l'autre pour acquis.",
+            "Tu cherches toujours les problèmes."
+          ]
         }
       ]
     },
@@ -411,6 +502,10 @@
         {
           "id": "E6Q08",
           "question": "Ton partenaire te raconte qu'une autre personne correspond parfaitement à son idéal physique."
+        },
+        {
+          "id": "E6Q09",
+          "question": "Ton partenaire te dit qu'il trouve un autre membre du serveur particulièrement sexy."
         }
       ],
       "choix": [
