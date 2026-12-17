@@ -23,7 +23,7 @@ sub('suivi','Propriétaire : activer ou désactiver le tableau de bord privé en
 sub('suivant','Production : lancer l’épreuve suivante');sub('reveler','Production : révéler les réponses de l’épreuve');
 sub('relancer','Production : envoyer toutes les questions manquantes de l’épreuve');sub('repondre','Répondre en privé si les MP sont fermés',s=>questionOpt(pairOpts(s)));
 sub('passer','Passer une question sans justification',s=>questionOpt(pairOpts(s)));sub('absent','Production : passer une ou toutes les questions pour un candidat absent',s=>questionOpt(pairOpts(userOpt(s,'membre','Candidat absent'))).addBooleanOption(o=>o.setName('toutes').setDescription('Passer toutes ses questions manquantes dans ce binôme')));
-sub('apercu','Propriétaire : aperçu du binôme configuré',questionOpt);
+sub('apercu','Propriétaire : toutes les réponses du binôme pour l’épreuve',questionOpt);
 sub('auto','Production : activer les révélations automatiques',s=>s.addBooleanOption(o=>o.setName('active').setDescription('Révéler dès que tous ont terminé l’épreuve').setRequired(true)));
 sub('admin','Propriétaire : autoriser ou retirer un coanimateur',s=>userOpt(s,'membre','Coanimateur').addBooleanOption(o=>o.setName('autorise').setDescription('Autoriser (oui) ou retirer (non)').setRequired(true)));
 sub('statut','Production : tableau détaillé des réponses par binôme',s=>s.addIntegerOption(o=>o.setName('question').setDescription('Numéro de question (facultatif, question actuelle par défaut)').setMinValue(1).setMaxValue(69)));sub('classement','Production : classement confidentiel');sub('pause','Production : suspendre le jeu');sub('reprise','Production : reprendre le jeu');sub('finale','Production : annoncer les deux titres');sub('annuler','Production : annuler la saison sans toucher aux cartes');
@@ -165,6 +165,32 @@ function startRound(s,index){
  return out(s,`Épreuve prête : ${qs.length} questions.`,{dispatch:true,track:true,notice:`🔥 **${current(s).epreuve}** — ${qs.length} questions\nToutes les questions sont envoyées en MP dès maintenant. Vous pouvez répondre dans n’importe quel ordre. Les réponses seront dévoilées ensemble à la fin de l’épreuve.\nSi vos MP sont fermés : /tentation repondre.`});
 }
 function displayAnswer(q,v,c){if(q.e==='E1')return mention(v);if(q.e==='E4')return v.map(x=>q.choix[x]).join(' → ');if(q.e==='E5')return `Sur soi : ${q.choix[v[0]]}\nSur l’autre : ${q.choix[v[1]]}`;if(q.e==='E6')return `${v}/10`;return q.choix[v];}
+// Preview is intentionally scoped to the one configured, active pair.
+function previewQuestion(s,q,c,target){
+ const r=round(s,q),v=answer(s,c,target,q);
+ let label,kind;
+ if(v==='skip'){label='⏭️ Question passée';kind='skipped';}
+ else if(v!==undefined){label='✅ '+displayAnswer(q,v,c);kind='answered';}
+ else if(q.e==='E5'&&Array.isArray(r?.drafts?.[answerKey(r,c,target)])){
+  const d=r.drafts[answerKey(r,c,target)],self=Number.isInteger(d[0]),other=Number.isInteger(d[1]);
+  if(self||other){label='🟠 Réponse incomplète\nSur soi : '+(self?q.choix[d[0]]:'En attente')+'\nSur l’autre : '+(other?q.choix[d[1]]:'En attente');kind='partial';}
+  else{label='⏳ Pas encore répondu';kind='missing';}
+ }else{label='⏳ Pas encore répondu';kind='missing';}
+ let title=`**Q${qNumber(q)}. ${q.titre?q.titre+' — ':''}${q.question}**`;
+ if(q.e==='E3')title+=`\nA. ${q.choix[0]}\nB. ${q.choix[1]}`;
+ if(q.e==='E5')title+='\n'+q.question_partenaire;
+ if(r?.revealed)title+=' · (déjà révélée)';
+ return {kind,text:title+'\n'+label};
+}
+function previewBatch(s,c,target){
+ const qs=batchQs(s),counts={answered:0,skipped:0,partial:0,missing:0};
+ const blocks=qs.map(q=>{const x=previewQuestion(s,q,c,target);counts[x.kind]++;return x.text;});
+ const head=`🏝️ **${current(s).epreuve}**\n${pair(c)} · ${counts.answered}/${qs.length} réponses complètes · ${counts.skipped} passées · ${counts.partial} partielles · ${counts.missing} en attente`;
+ const pages=[];let page=head;
+ for(const block of blocks){if(page.length+block.length+2>3950){pages.push(page);page=head;}page+='\n\n'+block;}
+ pages.push(page);
+ return pages.map((description,j)=>new EmbedBuilder().setTitle('🔒 Aperçu privé de Tropi'+(pages.length>1?` — ${j+1}/${pages.length}`:'')).setDescription(description).setColor(0xe83e8c));
+}
 function resultLines(s,q=current(s)){const r=round(s,q);return active(s).map(c=>{const a=answer(s,c,c.a,q),b=answer(s,c,c.b,q);if(a==='skip'||b==='skip')return `**${pair(c)}** — question passée (réponses non publiées).`;const p=points(q,a,b,r.manual?.[manualKey(r,c)]);return `**${pair(c)}**\n${mention(c.a)} : ${displayAnswer(q,a,c)}\n${mention(c.b)} : ${displayAnswer(q,b,c)}\n${p===undefined?'⚠️ Réponse incomplète.':p===1?'💞 Accord !':p===.5?'👀 Accord partiel.':'🍿 Désaccord !'}`;});}
 function scoreLines(s){return standings(s).map(x=>`${pair(x.c)} — ${x.total.toFixed(2)}/70${x.eligible?'':' (non classé / incomplet)'}`).join('\n')||'Aucun couple.';}
 async function sendResults(s,ids){
@@ -326,7 +352,9 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
   const s=await read();prepareBatch(s);allowed(s);
   const c=active(s).find(c=>(c.a===owner&&c.b===target)||(c.b===owner&&c.a===target));
   fail(c,'Le binôme configuré ne participe pas à cette saison.');
-  const q=chosenQuestion(s,owner,c,i.options.getInteger('question')),v=answer(s,c,target,q);
+  const n=i.options.getInteger('question');
+  if(n==null)return i.editReply({embeds:previewBatch(s,c,target),...no});
+  const q=questions[n-1];fail(q,'Question inconnue.');allowed(s,q);const v=answer(s,c,target,q);
   return i.editReply({content:v===undefined?'Tropi n’a pas encore répondu entièrement à cette question.':v==='skip'?'Tropi a passé cette question.':`🏝️ **${q.epreuve}** — Question ${qNumber(q)}/${questions.length}\n${q.question}\n**Réponse de Tropi :** ${displayAnswer(q,v,c)}`,...no});
  }
  if(sub==='statut'){const s=await read();fail(s,'Aucune saison ouverte.');prepareBatch(s);const n=i.options.getInteger('question');return i.editReply({embeds:[n==null?batchStatusEmbed(s):statusEmbed(s,n-1)],...no});}
