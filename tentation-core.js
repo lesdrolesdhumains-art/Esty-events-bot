@@ -23,10 +23,25 @@ function resolvePair(s,id,{femme,homme,token,preferMissing=false,round}={}){
  if(preferMissing&&round){const c=matches.find(c=>round.answers[answerKey(round,c,id)]===undefined);if(c)return c;}
  throw Error('Plusieurs binômes : précise la femme et/ou l’homme du binôme.');
 }
+// A stage is scored when the production closes it, not when it publishes it.
+const stageClosed=(s,e)=>Boolean(s.closedTrials?.[e]||bank.find(x=>x.id===e)?.questions.every(q=>s.rounds[q.id]?.revealed));
+const penaltyFor=(s,c,e)=>(s.penalties||[]).filter(p=>p.pair===pairId(c)&&p.stage===e&&!p.cancelledAt).reduce((n,p)=>n+p.points,0);
 function standings(s){return s.couples.filter(c=>!c.withdrawn).map(c=>{
- const by=bank.map(e=>{const ps=e.questions.map(q=>{const r=s.rounds[q.id];if(!r?.revealed)return null;return points({...q,e:e.id},r.answers[answerKey(r,c,c.a)],r.answers[answerKey(r,c,c.b)],r.manual?.[manualKey(r,c)]);}).filter(x=>typeof x==='number');return {id:e.id,n:ps.length,min:Math.ceil(e.questions.length/2),score:ps.length?10*ps.reduce((a,b)=>a+b,0)/ps.length:null};});
- return {c,by,eligible:by.every(e=>e.n>=e.min),total:by.reduce((a,b)=>a+(b.score??0),0)};
+ const by=bank.map(e=>{
+  const closed=stageClosed(s,e.id);
+  const ps=e.questions.map(q=>{const r=s.rounds[q.id];if(!r||(!closed&&!r.revealed))return null;return points({...q,e:e.id},r.answers[answerKey(r,c,c.a)],r.answers[answerKey(r,c,c.b)],r.manual?.[manualKey(r,c)]);}).filter(x=>typeof x==='number');
+  const rawScore=ps.length?10*ps.reduce((a,b)=>a+b,0)/ps.length:null;
+  const penalty=penaltyFor(s,c,e.id);
+  return {id:e.id,n:ps.length,min:Math.ceil(e.questions.length/2),closed,rawScore,penalty,score:rawScore===null?null:Math.max(0,rawScore-penalty)};
+ });
+ return {c,by,eligible:by.every(e=>e.closed&&e.n>=e.min),total:by.reduce((a,b)=>a+(b.closed?(b.score??0):0),0),rawTotal:by.reduce((a,b)=>a+(b.closed?(b.rawScore??0):0),0)};
  }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.total-a.total);}
+function compatibility(stage){
+ if(!stage?.closed||stage.n<stage.min||stage.rawScore===null)return '⚪ Compatibilité non évaluée (réponses insuffisantes)';
+ const level=stage.rawScore<2?0:stage.rawScore<4?1:stage.rawScore<6?2:stage.rawScore<8?3:4;
+ const bars=['🟥⬜⬜⬜⬜','🟧🟧⬜⬜⬜','🟨🟨🟨⬜⬜','🟩🟩🟩🟩⬜','💚💚💚💚💚'];
+ return bars[level]+' · '+['Très différente','À apprivoiser','Complicité en construction','Belle complicité','Ultra complices'][level];
+}
 function titles(rows){const r=rows.filter(x=>x.eligible);if(r.length<2)return {top:[],bottom:[]};const eq=(a,b)=>Math.abs(a-b)<1e-8;return {top:r.filter(x=>eq(x.total,r[0].total)),bottom:eq(r[0].total,r.at(-1).total)?[]:r.filter(x=>eq(x.total,r.at(-1).total))};}
 function setMirrorChoice(q,r,c,id,field,value){
  if(q.e!=='E5'||![0,1].includes(field)||!Number.isInteger(value)||value<0||value>=q.choix.length)throw Error('Choix invalide.');
@@ -74,4 +89,4 @@ function choosePartner(s,id,target,side){
  if(mutual)c.mutual=true;
  return {c,created,mutual};
 }
-module.exports={setMirrorChoice,signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,titles,parseRanking,assertSignupRole};
+module.exports={setMirrorChoice,signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,stageClosed,penaltyFor,compatibility,titles,parseRanking,assertSignupRole};

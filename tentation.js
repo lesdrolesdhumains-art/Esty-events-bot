@@ -1,7 +1,7 @@
 'use strict';
 const {SlashCommandBuilder,ChannelType,MessageFlags,ActionRowBuilder,ButtonBuilder,ButtonStyle, StringSelectMenuBuilder,UserSelectMenuBuilder,ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder}=require('discord.js');
 const {randomUUID}=require('node:crypto');
-const {questions,fresh,points,standings,titles,setMirrorChoice,parseRanking,assertSignupRole,signupSide,choosePartner,answerKey,pairId,manualKey,resolvePair}=require('./tentation-core');
+const {bank,questions,fresh,points,standings,stageClosed,penaltyFor,compatibility,titles,setMirrorChoice,parseRanking,assertSignupRole,signupSide,choosePartner,answerKey,pairId,manualKey,resolvePair}=require('./tentation-core');
 const E=MessageFlags.Ephemeral, no={allowedMentions:{parse:[]}}, mention=id=>`<@${id}>`;
 const pair=c=>`${mention(c.a)} & ${mention(c.b)}`;
 const fail=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -20,13 +20,15 @@ sub('verifier','Production : identifier les inscrits absents et les rôles incor
 sub('retirer-binome','Propriétaire : retirer un seul binôme sans réinitialiser la saison',s=>s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent affiché dans /tentation couples ou statut').setMinValue(1).setRequired(true)));
 sub('lancer','Production : fermer les inscriptions et envoyer toute la première épreuve',s=>s.addBooleanOption(o=>o.setName('ignorer_absents').setDescription('Retirer uniquement les binômes dont un membre ne fait plus partie du serveur')));
 sub('suivi','Propriétaire : activer ou désactiver le tableau de bord privé en MP',s=>s.addBooleanOption(o=>o.setName('actif').setDescription('Actualiser le tableau de bord à chaque réponse').setRequired(true)));
-sub('suivant','Production : lancer l’épreuve suivante');sub('reveler','Production : révéler les réponses de l’épreuve');
+sub('suivant','Production : lancer l’épreuve suivante');sub('reveler','Production : publier uniquement les jauges de compatibilité',s=>s.addBooleanOption(o=>o.setName('republier').setDescription('Republier explicitement des jauges déjà publiées')));
+sub('cloturer','Production : verrouiller l’épreuve sans aucune révélation',s=>s.addBooleanOption(o=>o.setName('passer_manquantes').setDescription('Passer explicitement toutes les réponses encore manquantes')));
 sub('relancer','Production : envoyer toutes les questions manquantes de l’épreuve');sub('repondre','Répondre en privé si les MP sont fermés',s=>questionOpt(pairOpts(s)));
 sub('passer','Passer une question sans justification',s=>questionOpt(pairOpts(s)));sub('absent','Production : passer une ou toutes les questions pour un candidat absent',s=>questionOpt(pairOpts(userOpt(s,'membre','Candidat absent'))).addBooleanOption(o=>o.setName('toutes').setDescription('Passer toutes ses questions manquantes dans ce binôme')));
 sub('apercu','Propriétaire : toutes les réponses du binôme pour l’épreuve',questionOpt);
-sub('auto','Production : activer les révélations automatiques',s=>s.addBooleanOption(o=>o.setName('active').setDescription('Révéler dès que tous ont terminé l’épreuve').setRequired(true)));
+sub('resultats','Propriétaire : consulter ou publier une réponse choisie',s=>questionOpt(s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent du binôme').setMinValue(1).setRequired(true))).addBooleanOption(o=>o.setName('public').setDescription('Publier une seule question après révélation (non par défaut)')));
+sub('sanction','Propriétaire : ajouter, annuler ou consulter les sanctions privées',s=>s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent du binôme').setMinValue(1)).addNumberOption(o=>o.setName('points').setDescription('Points à retirer sur 10 (0,1 à 10)').setMinValue(.1).setMaxValue(10)).addStringOption(o=>o.setName('motif').setDescription('Motif privé obligatoire pour une nouvelle sanction').setMaxLength(300)).addIntegerOption(o=>o.setName('epreuve').setDescription('Épreuve concernée (1 à 7, actuelle par défaut)').setMinValue(1).setMaxValue(7)).addStringOption(o=>o.setName('annuler').setDescription('Identifiant de la sanction à annuler').setMaxLength(36)));
 sub('admin','Propriétaire : autoriser ou retirer un coanimateur',s=>userOpt(s,'membre','Coanimateur').addBooleanOption(o=>o.setName('autorise').setDescription('Autoriser (oui) ou retirer (non)').setRequired(true)));
-sub('statut','Production : tableau détaillé des réponses par binôme',s=>s.addIntegerOption(o=>o.setName('question').setDescription('Numéro de question (facultatif, question actuelle par défaut)').setMinValue(1).setMaxValue(69)));sub('classement','Production : classement confidentiel');sub('pause','Production : suspendre le jeu');sub('reprise','Production : reprendre le jeu');sub('finale','Production : annoncer les deux titres');sub('annuler','Production : annuler la saison sans toucher aux cartes');
+sub('statut','Production : tableau détaillé des réponses par binôme',s=>s.addIntegerOption(o=>o.setName('question').setDescription('Numéro de question (facultatif, question actuelle par défaut)').setMinValue(1).setMaxValue(69)));sub('classement','Propriétaire : notes et classement confidentiels');sub('pause','Production : suspendre le jeu');sub('reprise','Production : reprendre le jeu');sub('finale','Production : annoncer les deux titres');sub('annuler','Production : annuler la saison sans toucher aux cartes');
 const parler=new SlashCommandBuilder().setName('parler').setDescription('Propriétaire : faire parler La Maîtresse du Jeu').setDMPermission(false)
  .addChannelOption(o=>o.setName('salon').setDescription('Salon de destination (par défaut : ce salon)').addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement))
  .addStringOption(o=>o.setName('message').setDescription('Message à publier (laisser vide pour ouvrir un formulaire)').setMaxLength(2000))
@@ -78,18 +80,21 @@ const missing=(s,q)=>q?slots(s).filter(({c,id})=>answer(s,c,id,q)===undefined):b
 function newRound(){return {pairScoped:true,pairVersion:2,answers:{},drafts:{},answerMeta:{},delivery:{},manual:{},votes:{},revealed:false};}
 function prepareBatch(s){
  if(s?.phase!=='jeu'||s.bankVersion!==64||!current(s))return s;
- const qs=batchQs(s);s.index=questions.indexOf(qs[0]);s.batchVersion=1;
+ const qs=batchQs(s);s.index=questions.indexOf(qs[0]);s.batchVersion=1;s.auto=false;
  for(const q of qs)s.rounds[q.id]??=newRound();
  return s;
 }
 const batchRevealed=s=>batchQs(s).length>0&&batchQs(s).every(q=>round(s,q)?.revealed);
+const stagePublished=(s,e)=>Boolean(s.publishedTrials?.[e]||(!s.closedTrials?.[e]&&questions.filter(q=>q.e===e).every(q=>round(s,q)?.revealed)));
 function revealBatch(s){const ids=batchQs(s).filter(q=>!round(s,q).revealed).map(q=>q.id);for(const q of batchQs(s))round(s,q).revealed=true;return ids;}
-function maybeReveal(s){return s.phase==='jeu'&&s.bankVersion===64&&s.auto&&!s.paused&&!batchRevealed(s)&&active(s).length>0&&missing(s).length===0?revealBatch(s):[];}
-function allowed(s,q){
+// V6.9 makes manual reveal mandatory, even for migrated auto=true states.
+function maybeReveal(s){return [];}
+function allowed(s,q,readOnly=false){
  fail(s?.phase!=='jeu'||s.bankVersion===64,'Partie lancée sous V6.3 : termine-la avec V6.3 avant d’installer ce correctif.');
  fail(s&&s.phase==='jeu'&&!s.paused,'Aucune épreuve active (ou jeu en pause).');
  if(q){fail(batchQs(s).includes(q)&&round(s,q),'Cette question n’appartient pas à l’épreuve en cours.');fail(!round(s,q).revealed,'Cette question est déjà révélée.');}
  else fail(!batchRevealed(s),'Cette épreuve est déjà révélée.');
+ if(!readOnly)fail(!stageClosed(s,current(s).e),'Épreuve clôturée : les réponses sont verrouillées.');
 }
 function chosenQuestion(s,id,c,n){
  const qs=batchQs(s).filter(q=>!round(s,q)?.revealed);
@@ -103,7 +108,7 @@ async function names(c){return Promise.all([c.a,c.b].map(async id=>{try{return (
 async function prompt(s,id,c,q=current(s),compact=false,cachedNames=null){
  fail(c,'Tu ne participes pas à cette saison.');const p=prefix(s,q)+':'+pairId(c);
  const choices=q.e==='E1'?(cachedNames||await names(c)):q.choix;
- let content=compact?`**Q${qNumber(q)}.** ${q.titre?q.titre+' — ':''}${q.e==='E5'?'Sur toi : ':''}${q.question}`:`💘 Binôme : ${pair(c)}\n🏝️ **${q.epreuve}** — ${qNumber(q)}/${questions.length}\n${q.titre?`**${q.titre}**\n`:''}${q.e==='E5'?'Sur toi : ':''}${q.question}\nEn répondant, tu confirmes être majeur(e) et accepter la publication de cette réponse dans le salon du jeu. Tu peux passer sans justification.`;
+ let content=compact?`**Q${qNumber(q)}.** ${q.titre?q.titre+' — ':''}${q.e==='E5'?'Sur toi : ':''}${q.question}`:`💘 Binôme : ${pair(c)}\n🏝️ **${q.epreuve}** — ${qNumber(q)}/${questions.length}\n${q.titre?`**${q.titre}**\n`:''}${q.e==='E5'?'Sur toi : ':''}${q.question}\nEn répondant, tu confirmes être majeur(e) et accepter que cette réponse puisse être publiée dans le salon du jeu à la demande de la production. Tu peux passer sans justification.`;
  const components=[];const skipOpt={label:'Passer cette question',value:'skip'};
  if(q.e==='E4'){
   content+=`\n${q.consigne}\n`+choices.map((x,j)=>`${j+1}. ${x}`).join(' · ');
@@ -120,7 +125,7 @@ async function prompt(s,id,c,q=current(s),compact=false,cachedNames=null){
 }
 async function packedPrompts(s,id,c,qs){
  const pages=[];let page=null,cache=qs.some(q=>q.e==='E1')?await names(c):null;
- const header=`💘 Binôme : ${pair(c)}\n🏝️ **${current(s).epreuve}**\nRéponds aux questions dans l’ordre que tu veux, sans concertation. Les réponses seront dévoilées ensemble à la fin de l’épreuve. En répondant tu confirmes être majeur(e) et accepter leur publication.\n`;
+ const header=`💘 Binôme : ${pair(c)}\n🏝️ **${current(s).epreuve}**\nRéponds aux questions dans l’ordre que tu veux, sans concertation. Une jauge de compatibilité sera publiée à la fin de l’épreuve. Certaines réponses pourront être dévoilées par la production. En répondant tu confirmes être majeur(e) et accepter leur publication éventuelle.\n`;
  for(const q of qs){
   const payload=await prompt(s,id,c,q,true,cache);
   if(!page||page.components.length+payload.components.length>5||page.content.length+payload.content.length>1850){
@@ -157,12 +162,12 @@ function setAnswer(s,id,value,c,q=current(s),deferAuto=false){
  const qs=batchQs(s),done=qs.filter(x=>answer(s,c,id,x)!==undefined).length;
  const message=(value==='skip'?'Question passée.':'✅ Réponse enregistrée.')+` Q${qNumber(q)} · ${done}/${qs.length} questions traitées pour ${pair(c)}.`;
  const ids=deferAuto?[]:maybeReveal(s);
- return out(s,message+(ids.length?' Épreuve complète : réponses verrouillées.':' Tu peux modifier tes réponses avant la révélation.'),{reveal:ids.length>0,revealQuestions:ids,track:true});
+ return out(s,message+(ids.length?' Épreuve complète : réponses verrouillées.':' Tu peux modifier tes réponses jusqu’à la clôture.'),{reveal:ids.length>0,revealQuestions:ids,track:true});
 }
 function startRound(s,index){
- s.bankVersion=64;s.index=index;s.phase='jeu';s.paused=false;prepareBatch(s);
+ s.bankVersion=64;s.index=index;s.phase='jeu';s.paused=false;s.auto=false;prepareBatch(s);
  const qs=batchQs(s);
- return out(s,`Épreuve prête : ${qs.length} questions.`,{dispatch:true,track:true,notice:`🔥 **${current(s).epreuve}** — ${qs.length} questions\nToutes les questions sont envoyées en MP dès maintenant. Vous pouvez répondre dans n’importe quel ordre. Les réponses seront dévoilées ensemble à la fin de l’épreuve.\nSi vos MP sont fermés : /tentation repondre.`});
+ return out(s,`Épreuve prête : ${qs.length} questions.`,{dispatch:true,track:true,notice:`🔥 **${current(s).epreuve}** — ${qs.length} questions\nToutes les questions sont envoyées en MP dès maintenant. Vous pouvez répondre dans n’importe quel ordre. Une jauge de compatibilité sera publiée à la fin de l’épreuve. Certaines réponses pourront être dévoilées par la production.\nSi vos MP sont fermés : /tentation repondre.`});
 }
 function displayAnswer(q,v,c){if(q.e==='E1')return mention(v);if(q.e==='E4')return v.map(x=>q.choix[x]).join(' → ');if(q.e==='E5')return `Sur soi : ${q.choix[v[0]]}\nSur l’autre : ${q.choix[v[1]]}`;if(q.e==='E6')return `${v}/10`;return q.choix[v];}
 // Preview is intentionally scoped to the one configured, active pair.
@@ -191,17 +196,65 @@ function previewBatch(s,c,target){
  pages.push(page);
  return pages.map((description,j)=>new EmbedBuilder().setTitle('🔒 Aperçu privé de Tropi'+(pages.length>1?` — ${j+1}/${pages.length}`:'')).setDescription(description).setColor(0xe83e8c));
 }
-function resultLines(s,q=current(s)){const r=round(s,q);return active(s).map(c=>{const a=answer(s,c,c.a,q),b=answer(s,c,c.b,q);if(a==='skip'||b==='skip')return `**${pair(c)}** — question passée (réponses non publiées).`;const p=points(q,a,b,r.manual?.[manualKey(r,c)]);return `**${pair(c)}**\n${mention(c.a)} : ${displayAnswer(q,a,c)}\n${mention(c.b)} : ${displayAnswer(q,b,c)}\n${p===undefined?'⚠️ Réponse incomplète.':p===1?'💞 Accord !':p===.5?'👀 Accord partiel.':'🍿 Désaccord !'}`;});}
-function scoreLines(s){return standings(s).map(x=>`${pair(x.c)} — ${x.total.toFixed(2)}/70${x.eligible?'':' (non classé / incomplet)'}`).join('\n')||'Aucun couple.';}
-async function sendResults(s,ids){
- const qs=batchQs(s).filter(q=>ids?ids.includes(q.id):round(s,q)?.revealed);
- if(qs.length)await announce(s,`🎬 **RÉVÉLATION — ${current(s).epreuve}**`);
- for(const q of qs){
-  const heading=`**Question ${qNumber(q)} — ${q.titre?q.titre+' : ':''}${q.question}**`;
-  let page=heading;
-  for(const line of resultLines(s,q)){if(page.length+line.length+2>1850){await announce(s,page);page=heading+' (suite)';}page+='\n\n'+line;}
-  await announce(s,page);
-  if(q.e==='E7')await announce(s,`⚖️ **Q${qNumber(q)} — Vote du public, sans effet sur les scores.**`,[row(new StringSelectMenuBuilder().setCustomId(prefix(s,q)+':vote').setPlaceholder('Votre verdict').addOptions(q.choix.map((x,j)=>({label:x,value:String(j)}))))]);
+const fmt=n=>n===null?'—':n.toFixed(2).replace('.',',');
+function trialRows(s){
+ const e=current(s)?.e;
+ return standings(s).map(x=>({...x,stage:x.by.find(y=>y.id===e)}))
+  .sort((a,b)=>Number(b.stage?.n>=b.stage?.min)-Number(a.stage?.n>=a.stage?.min)||(b.stage?.score??-1)-(a.stage?.score??-1));
+}
+function scoreLines(s){
+ if(!current(s))return 'Aucune épreuve lancée.';
+ const e=current(s).e,closed=stageClosed(s,e),incomplete=x=>x.by.some(y=>y.closed&&y.n<y.min),all=standings(s).sort((a,b)=>Number(incomplete(a))-Number(incomplete(b))||b.total-a.total);
+ const lines=[`🔒 **Classement privé — ${current(s).epreuve}**`,
+  closed?'Épreuve clôturée. Les notes comprennent les sanctions.':'Épreuve ouverte : les notes de cette épreuve seront calculées à la clôture.'];
+ if(closed)for(const x of trialRows(s)){
+  const y=x.stage;
+  lines.push(`**Binôme ${s.couples.indexOf(x.c)+1}** · ${pair(x.c)} — **${fmt(y.score)}/10**${y.n<y.min?' (incomplet, hors classement)':''}
+Brut : ${fmt(y.rawScore)} · Retrait demandé : ${fmt(y.penalty)} · ${y.n} réponses évaluables`);
+ }
+ const completed=bank.filter(x=>stageClosed(s,x.id)).length;
+ lines.push(`\n**Cumul officiel privé — ${completed} épreuve(s) clôturée(s), total final sur 70**`);
+ if(!completed)lines.push('Aucune épreuve entièrement clôturée.');
+ else for(const x of all){
+  lines.push(`${pair(x.c)} — **${fmt(x.total)}/${completed*10}**${incomplete(x)?' (incomplet)':''}`);
+ }
+ return lines.join('\n');
+}
+// Public gauge intentionally reflects unpenalized answer compatibility, never the official points or a ranking.
+function gaugeLines(s){
+ const e=current(s).e,by=standings(s);
+ return active(s).map(c=>{const x=by.find(x=>pairId(x.c)===pairId(c));return `**${pair(c)}**\n${compatibility(x?.by.find(y=>y.id===e))}`;});
+}
+async function sendResults(s){
+ let page=`🎬 **RÉVÉLATION — ${current(s).epreuve}**\n💘 Les jauges de compatibilité du casting`;
+ for(const line of gaugeLines(s)){if(page.length+line.length+2>1850){await announce(s,page);page='💘 **Jauges de compatibilité — suite**';}page+='\n\n'+line;}
+ await announce(s,page);
+ // A failed Discord publication never authorizes the next stage. Retry /tentation reveler.
+ await change(cur=>{if(cur?.season!==s.season)return out(undefined,'');cur.publishedTrials??={};cur.publishedTrials[current(s).e]=Date.now();return out(cur,'');});
+}
+function responseBlock(s,q,c,publicView=false){
+ const r=round(s,q),a=answer(s,c,c.a,q),b=answer(s,c,c.b,q);
+ let body=`**Q${qNumber(q)} — ${q.titre?q.titre+' : ':''}${q.question}**`;
+ if(q.e==='E5')body+='\n'+q.question_partenaire;
+ if(publicView&&(a==='skip'||b==='skip'||a===undefined||b===undefined))return body+'\nRéponse passée ou incomplète : non publiée.';
+ const show=v=>v===undefined?'Non renseignée':v==='skip'?'Question passée':displayAnswer(q,v,c);
+ body+=`\n${mention(c.a)} : ${show(a)}\n${mention(c.b)} : ${show(b)}`;
+ if(!publicView){
+  const p=points(q,a,b,r?.manual?.[manualKey(r,c)]);
+  body+=p===1?'\n💞 Accord':p===.5?'\n🟠 Accord partiel':p===0?'\n🍿 Désaccord':'\nNon évaluée';
+ }
+ return body;
+}
+async function privateReport(i,title,blocks){
+ const pages=[];let page='';
+ for(const block of blocks){
+  if(page&&page.length+block.length+2>3800){pages.push(page);page='';}
+  page+=(page?'\n\n':'')+block;
+ }
+ if(page||!pages.length)pages.push(page||'Aucune donnée.');
+ for(const [j,description] of pages.entries()){
+  const payload={embeds:[new EmbedBuilder().setTitle(title+(pages.length>1?` · ${j+1}/${pages.length}`:'')).setDescription(description).setColor(0xe83e8c)],...no};
+  if(j===0)await i.editReply(payload);else await i.followUp({...payload,flags:E});
  }
 }
 const parisClock=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -229,7 +282,7 @@ function statusEmbed(s,index=s.index){
  const cs=active(s);
  const lines=[`Phase : **${s.phase}${s.paused?' (pause)':''}** · ${cs.length} binômes actifs · ${s.couples.length-cs.length} retiré(s)`];
  if(old)lines.push('Saison lancée sous une ancienne version : vérification détaillée indisponible.');
- else if(q)lines.push(`**${q.epreuve} — Question ${index+1}/${questions.length}**\n${q.titre?q.titre+' — ':''}${q.question}\n${!r?'Question non lancée.':r.revealed?'🔒 Réponses révélées':'🔓 En attente de révélation'}`);
+ else if(q)lines.push(`**${q.epreuve} — Question ${index+1}/${questions.length}**\n${q.titre?q.titre+' — ':''}${q.question}\n${!r?'Question non lancée.':stagePublished(s,q.e)?'🔒 Jauges publiées':stageClosed(s,q.e)?'🔒 Clôturée, jauges non publiées':r.revealed?'🔒 Question déjà révélée (ancienne version)':'🔓 Réponses en cours'}`);
  else lines.push('Inscriptions en cours ; aucune question lancée.');
  const rows=[];
  for(const [j,c] of cs.entries()){
@@ -263,14 +316,14 @@ function batchStatusEmbed(s){
   rows.push(`**Binôme ${s.couples.indexOf(c)+1}**\n${names.join('\n')}`);
  }
  const total=cs.length*2*qs.length,done=answered+passed;
- let header=`**${current(s).epreuve}** · Q${qNumber(qs[0])} à Q${qNumber(qs.at(-1))}\n${s.paused?'⏸️ En pause':batchRevealed(s)?'🔒 Réponses révélées':'🔓 Réponses en cours'}\n**${done}/${total} traitées** · ✅ ${answered} complètes · ⏭️ ${passed} passées · 🟠 ${partial} partielles · ❌ ${absent} manquantes\nLes numéros Q sont ceux des questions. /tentation statut question:… pour le détail.`;
+ let header=`**${current(s).epreuve}** · Q${qNumber(qs[0])} à Q${qNumber(qs.at(-1))}\n${s.paused?'⏸️ En pause':stagePublished(s,current(s).e)?'🔒 Jauges publiées':stageClosed(s,current(s).e)?'🔒 Clôturée, en attente de révélation':'🔓 Réponses en cours'}\n**${done}/${total} traitées** · ✅ ${answered} complètes · ⏭️ ${passed} passées · 🟠 ${partial} partielles · ❌ ${absent} manquantes\nLes numéros Q sont ceux des questions. /tentation statut question:… pour le détail.`;
  // Maximum 12 couples; compact missing lists fit comfortably in a Discord embed even with failed DMs.
  const text=[header,...rows].join('\n\n');
  return new EmbedBuilder().setTitle('📋 Suivi privé de l’épreuve').setDescription(text.slice(0,4090)).setColor(0xe83e8c);
 }
 let dashboardMessage=null,dashboardSeason=null,dashboardRunning=false,dashboardDirty=false,dashboardPromise=null;
 async function refreshDashboard(){
- const s=await read();if(!s||s.follow===false)return false;
+ const s=await read();if(!s||s.follow!==true)return false;
  const payload={embeds:[batchStatusEmbed(s)],...no};
  if(dashboardMessage&&dashboardSeason===s.season){
   try{await dashboardMessage.edit(payload);return true;}catch{dashboardMessage=null;}
@@ -293,11 +346,11 @@ function reportEmbeds(details){
  if(page)pages.push(page);
  return pages.map((p,j)=>new EmbedBuilder().setTitle('🔎 Contrôle du casting'+(pages.length>1?' — '+(j+1)+'/'+pages.length:'')).setDescription(p).setColor(0xe4b84a));
 }
-async function after(i,res){let msg=res.message;const s=res.state;if(res.track){const pending=queueDashboard();if(res.trackCheck){if(!await pending)msg+='\n⚠️ MP impossible. Vérifie que tes MP sont ouverts : /tentation statut reste disponible.';}}if(res.details)return i.editReply({content:msg,embeds:reportEmbeds(res.details),...no});try{if(res.notice)await announce(s,res.notice,res.signup?[row(button(`tent:${s.season}:signup:open`,'💘 Choisir mon binôme',ButtonStyle.Success))]:[]);if(res.assigned){const {chooser,target}=res.assigned;const ok=await sendDM(target,{content:`💘 ${mention(chooser)} t’a choisi(e) pour La Tentation des Drôles d’Humains. Votre binôme est inscrit directement, sans acceptation supplémentaire. Tu peux aussi faire ton propre choix pendant les inscriptions ; si tu choisis cette même personne, vous ne formerez qu’un seul binôme. Chaque binôme reçoit ses propres questions et scores. Jeu réservé aux majeurs ; les réponses données seront révélées publiquement. Tu peux passer une question ou te retirer de cette saison avec /tentation retirer.`,...no});if(!ok)msg+=' MP impossible : le partenaire peut consulter son inscription avec /tentation couples.';}
+async function after(i,res){let msg=res.message;const s=res.state;if(res.penaltyLog)return privateReport(i,'🔒 Journal des sanctions',res.penaltyLog);if(res.track){const pending=queueDashboard();if(res.trackCheck){if(!await pending)msg+='\n⚠️ MP impossible. Vérifie que tes MP sont ouverts : /tentation statut reste disponible.';}}if(res.details)return i.editReply({content:msg,embeds:reportEmbeds(res.details),...no});try{if(res.notice)await announce(s,res.notice,res.signup?[row(button(`tent:${s.season}:signup:open`,'💘 Choisir mon binôme',ButtonStyle.Success))]:[]);if(res.assigned){const {chooser,target}=res.assigned;const ok=await sendDM(target,{content:`💘 ${mention(chooser)} t’a choisi(e) pour La Tentation des Drôles d’Humains. Votre binôme est inscrit directement, sans acceptation supplémentaire. Tu peux aussi faire ton propre choix pendant les inscriptions ; si tu choisis cette même personne, vous ne formerez qu’un seul binôme. Chaque binôme reçoit ses propres questions et scores. Jeu réservé aux majeurs ; certaines réponses données pourront être révélées publiquement à la demande de la production. Tu peux passer une question ou te retirer de cette saison avec /tentation retirer.`,...no});if(!ok)msg+=' MP impossible : le partenaire peut consulter son inscription avec /tentation couples.';}
  if(res.dispatch){const failed=await dispatch(s);msg+=failed.length?'\nMP impossibles : '+failed.join(', ')+' — /tentation repondre dans le serveur.':'\nMP envoyés.';}
- if(res.reveal)await sendResults(s,res.revealQuestions);if(res.final){
- const votes=batchQs(s).filter(q=>q.e==='E7'&&Object.keys(round(s,q)?.votes||{}).length).map(q=>{const v=Object.values(round(s,q).votes);return `Q${qNumber(q)} : ${q.choix.map((x,j)=>`${x} : ${v.filter(n=>n===j).length}`).join(' | ')}`;});
- if(votes.length)await announce(s,'⚖️ Verdicts du public :\n'+votes.join('\n'));await announce(s,'🏁 **FINALE — LA TENTATION DES DRÔLES D’HUMAINS**\n'+scoreLines(s));const t=titles(standings(s));await announce(s,`💍 **Le Couple Indestructible** : ${t.top.map(x=>pair(x.c)).join(' ; ')||'non attribué (moins de deux couples classés)'}\n🔥 **Le Couple à Problèmes** : ${t.bottom.map(x=>pair(x.c)).join(' ; ')||'non attribué (égalité générale ou classement insuffisant)'}\nCes titres récompensent uniquement les réponses au jeu.`);}
+ if(res.reveal)await sendResults(s);if(res.final){
+ const t=titles(standings(s));await announce(s,'🏁 **FINALE — LA TENTATION DES DRÔLES D’HUMAINS**');
+ await announce(s,`💍 **Le Couple Indestructible** : ${t.top.map(x=>pair(x.c)).join(' ; ')||'non attribué (moins de deux couples classés)'}\n🔥 **Le Couple à Problèmes** : ${t.bottom.map(x=>pair(x.c)).join(' ; ')||'non attribué (égalité générale ou classement insuffisant)'}\nLe classement officiel est confidentiel.`);}
  }catch(e){console.error('Tentation publication:',e.message);msg+='\n⚠️ État enregistré mais publication partiellement échouée. /tentation statut, puis relancer ou reveler pour réessayer.';}
  return i.editReply({content:msg.slice(0,1950),...no});}
 async function memberRoles(id){const g=await client.guilds.fetch(guild);const m=await g.members.fetch({user:id,force:true});return m.roles.cache;}
@@ -343,19 +396,39 @@ async function register(s,id,u){
  const notice=mutual?`💞 **ALERTE MATCH RÉCIPROQUE !** 💞\n${pair(c)} se sont choisis mutuellement ! Deux choix, un seul binôme. La production valide ce match… Reste à savoir si les sept épreuves confirmeront leur complicité ! 🍿`:`💘 **Nouveau binôme :** ${pair(c)} — ${mention(id)} a fait son choix !`;
  return out(s,mutual?'💞 Match réciproque ! Votre binôme existant est confirmé, sans doublon.':'✅ Ton choix est enregistré !',{assigned:created?{chooser:id,target:u.id}:undefined,notice});
 }
-const admin=new Set(['auto','ouvrir','verifier','lancer','suivant','reveler','relancer','absent','statut','classement','pause','reprise','finale','annuler']);
-async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ouvrir','annuler','admin','suivi','retirer-binome'].includes(sub))fail(id===owner,'Commande réservée au propriétaire.');else if(admin.has(sub)){const s=await read();fail(id===owner||s?.admins?.includes(id),'Commande réservée à la production.');}
+const admin=new Set(['cloturer','ouvrir','verifier','lancer','suivant','reveler','relancer','absent','statut','classement','pause','reprise','finale','annuler']);
+async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ouvrir','annuler','admin','suivi','retirer-binome','classement','resultats','sanction'].includes(sub))fail(id===owner,'Commande réservée au propriétaire.');else if(admin.has(sub)){const s=await read();fail(id===owner||s?.admins?.includes(id),'Commande réservée à la production.');}
  if(sub==='apercu'){
   fail(id===owner,'Commande réservée au propriétaire.');
   const target='918637213162537011';
   fail(owner&&target!==owner,'Identifiant propriétaire mal configuré.');
-  const s=await read();prepareBatch(s);allowed(s);
+  const s=await read();prepareBatch(s);allowed(s,undefined,true);
   const c=active(s).find(c=>(c.a===owner&&c.b===target)||(c.b===owner&&c.a===target));
   fail(c,'Le binôme configuré ne participe pas à cette saison.');
   const n=i.options.getInteger('question');
   if(n==null)return i.editReply({embeds:previewBatch(s,c,target),...no});
-  const q=questions[n-1];fail(q,'Question inconnue.');allowed(s,q);const v=answer(s,c,target,q);
+  const q=questions[n-1];fail(q,'Question inconnue.');allowed(s,q,true);const v=answer(s,c,target,q);
   return i.editReply({content:v===undefined?'Tropi n’a pas encore répondu entièrement à cette question.':v==='skip'?'Tropi a passé cette question.':`🏝️ **${q.epreuve}** — Question ${qNumber(q)}/${questions.length}\n${q.question}\n**Réponse de Tropi :** ${displayAnswer(q,v,c)}`,...no});
+ }
+ if(sub==='classement'){
+  const s=await read();fail(s,'Aucune saison ouverte.');prepareBatch(s);
+  return privateReport(i,'📊 Notes et classement — propriétaire',scoreLines(s).split('\n'));
+ }
+ if(sub==='resultats'){
+  const s=await read();fail(s&&s.bankVersion===64&&['jeu','finale'].includes(s.phase),'Aucune épreuve disponible.');prepareBatch(s);
+  const c=s.couples[i.options.getInteger('numero',true)-1];fail(c&&!c.withdrawn,'Binôme actif introuvable. Consulte /tentation couples.');
+  const n=i.options.getInteger('question'),q=n==null?null:questions[n-1],pub=i.options.getBoolean('public')===true;
+  fail(n==null||q,'Question inconnue.');
+  const qs=q?[q]:batchQs(s);fail(qs.length&&qs.every(q=>round(s,q)&&stageClosed(s,q.e)),'Clôture cette épreuve avant de consulter les réponses.');
+  if(pub){
+   fail(q,'Pour publier, indique le numéro d’une seule question.');
+   fail(stagePublished(s,q.e),'Révèle d’abord l’épreuve concernée.');
+   const a=answer(s,c,c.a,q),b=answer(s,c,c.b,q);
+   fail(a!==undefined&&b!==undefined&&a!=='skip'&&b!=='skip','Question passée ou incomplète : aucune publication.');
+   await announce(s,`🎙️ **Les confidences de la Maîtresse du Jeu**\n${pair(c)}\n\n`+responseBlock(s,q,c,true));
+   return i.editReply({content:'✅ Réponse choisie publiée, sans points.',...no});
+  }
+  return privateReport(i,'🔒 Réponses privées du binôme',[pair(c),...qs.map(q=>responseBlock(s,q,c))]);
  }
  if(sub==='statut'){const s=await read();fail(s,'Aucune saison ouverte.');prepareBatch(s);const n=i.options.getInteger('question');return i.editReply({embeds:[n==null?batchStatusEmbed(s):statusEmbed(s,n-1)],...no});}
  if(sub==='repondre'){
@@ -371,7 +444,7 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
  return;
  }
  const res=await change(async s=>{
- if(sub==='ouvrir'){fail(!s||['finale','annule'].includes(s.phase),'Une saison est déjà active. Termine-la ou annule-la avant.');const c=i.options.getChannel('salon',true);fail(c.guildId===guild,'Salon incorrect.');const oldAdmins=s?.admins||[];s=fresh(c.id,randomUUID().slice(0,12));s.admins=oldAdmins;s.auto=false;const femmes=i.options.getRole('femmes',true),hommes=i.options.getRole('hommes',true);fail(femmes.id!==hommes.id&&femmes.id!==guild&&hommes.id!==guild,'Choisis deux rôles distincts, différents de @everyone.');s.roles={femmes:femmes.id,hommes:hommes.id};return out(s,'Inscriptions ouvertes !',{signup:true,notice:'🏝️ **LA TENTATION DES DRÔLES D’HUMAINS — INSCRIPTIONS OUVERTES**\n💘 **Cette fois, tout le monde a le pouvoir !** Mesdames, choisissez un homme. Messieurs, choisissez une femme. Chacun dispose d’un seul choix personnel, mais peut être choisi autant de fois que le casting le permet. Le binôme est inscrit directement, sans validation supplémentaire. Si vous vous choisissez mutuellement, la production annoncera votre match et vous ne jouerez qu’une seule fois ensemble ! Jeu réservé aux majeurs. Les réponses données seront révélées publiquement ; chacun peut passer une question ou se retirer avec /tentation retirer. Sept épreuves, deux titres, et beaucoup de popcorn !'});}
+ if(sub==='ouvrir'){fail(!s||['finale','annule'].includes(s.phase),'Une saison est déjà active. Termine-la ou annule-la avant.');const c=i.options.getChannel('salon',true);fail(c.guildId===guild,'Salon incorrect.');const oldAdmins=s?.admins||[];s=fresh(c.id,randomUUID().slice(0,12));s.admins=oldAdmins;s.auto=false;s.follow=false;const femmes=i.options.getRole('femmes',true),hommes=i.options.getRole('hommes',true);fail(femmes.id!==hommes.id&&femmes.id!==guild&&hommes.id!==guild,'Choisis deux rôles distincts, différents de @everyone.');s.roles={femmes:femmes.id,hommes:hommes.id};return out(s,'Inscriptions ouvertes !',{signup:true,notice:'🏝️ **LA TENTATION DES DRÔLES D’HUMAINS — INSCRIPTIONS OUVERTES**\n💘 **Cette fois, tout le monde a le pouvoir !** Mesdames, choisissez un homme. Messieurs, choisissez une femme. Chacun dispose d’un seul choix personnel, mais peut être choisi autant de fois que le casting le permet. Le binôme est inscrit directement, sans validation supplémentaire. Si vous vous choisissez mutuellement, la production annoncera votre match et vous ne jouerez qu’une seule fois ensemble ! Jeu réservé aux majeurs. Certaines réponses données pourront être révélées publiquement à la demande de la production ; chacun peut passer une question ou se retirer avec /tentation retirer. Sept épreuves, deux titres, et beaucoup de popcorn !'});}
  fail(s,'Aucune saison ouverte.');
  if(['jeu','finale'].includes(s.phase)&&s.bankVersion!==64&& !['couples','annuler','retirer','admin'].includes(sub))throw Error('Partie lancée sous V6.3 : termine-la avec V6.3 avant d’installer V6.4.');
  if(sub==='admin'){const u=i.options.getUser('membre',true);fail(!u.bot&&u.id!==owner,'Choisis un autre membre humain.');s.admins=(s.admins||[]).filter(x=>x!==u.id);if(i.options.getBoolean('autorise',true))s.admins.push(u.id);return out(s,'Droits de coanimation mis à jour.');}
@@ -396,13 +469,46 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
   result.message+='\n✅ '+active(s).length+' binômes actifs.';
   return result;
  }
- if(sub==='auto'){fail(['inscriptions','jeu'].includes(s.phase),'Saison terminée.');s.auto=i.options.getBoolean('active',true);const ids=maybeReveal(s);return out(s,s.auto?'Révélation automatique de l’épreuve activée.':'Révélation manuelle activée.',{reveal:ids.length>0,revealQuestions:ids,track:s.phase==='jeu'});}
- if(sub==='classement')return out(undefined,scoreLines(s));
+ if(sub==='sanction'){
+  const numero=i.options.getInteger('numero'),amount=i.options.getNumber('points'),reason=i.options.getString('motif')?.trim(),n=i.options.getInteger('epreuve'),cancel=i.options.getString('annuler')?.trim();
+  const log=s.penalties||[];
+  if(numero==null&&amount==null&&!reason&&n==null&&!cancel){
+   return out(undefined,'🔒 Historique confidentiel des sanctions.',{penaltyLog:log.map(p=>{
+    const c=s.couples.find(c=>pairId(c)===p.pair);
+    return `**${p.id}** · ${c?pair(c):'Binôme retiré'} · ${p.stage} · −${fmt(p.points)} pt(s) · ${p.cancelledAt?'annulée':'active'}\n${p.reason} · ${new Date(p.at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}`;
+   })});
+  }
+  fail(s.phase==='jeu'&&s.bankVersion===64,'Les sanctions sont modifiables uniquement pendant la saison, avant la finale.');
+  s.penalties??=[];
+  if(cancel){
+   fail(numero==null&&amount==null&&!reason&&n==null,'Indique seulement l’identifiant à annuler.');
+   const p=s.penalties.find(x=>x.id===cancel);fail(p&&!p.cancelledAt,'Sanction active introuvable.');
+   p.cancelledAt=Date.now();p.cancelledBy=id;return out(s,`✅ Sanction ${p.id} annulée. Classement recalculé en privé.`);
+  }
+  fail(numero!=null&&amount!=null&&Number.isFinite(amount)&&amount>=.1&&amount<=10&&Math.abs(amount*10-Math.round(amount*10))<1e-8&&reason&&reason.length<=300,'Indique numero, points (0,1 à 10, une décimale maximum), motif.');
+  const c=s.couples[numero-1];fail(c&&!c.withdrawn,'Binôme actif introuvable.');
+  const e=n==null?current(s).e:bank[n-1]?.id;fail(e&&stageClosed(s,e),'Clôture d’abord l’épreuve à sanctionner.');
+  fail(penaltyFor(s,c,e)+amount<=10+1e-8,'Les retraits cumulés de cette épreuve ne peuvent pas dépasser 10 points.');
+  const p={id:randomUUID().slice(0,12),pair:pairId(c),stage:e,points:amount,reason,at:Date.now(),by:id};
+  s.penalties.push(p);
+  return out(s,`✅ Sanction privée ${p.id} : −${fmt(amount)} point(s) sur l’épreuve ${e.slice(1)} pour ${pair(c)}. Aucun message envoyé. Note minimale : 0.`);
+ }
+ if(sub==='cloturer'){
+  fail(s.phase==='jeu'&&!s.paused,'Aucune épreuve active (ou jeu en pause).');
+  fail(!batchRevealed(s),'Cette épreuve est déjà révélée.');
+  if(stageClosed(s,current(s).e))return out(undefined,'🔒 Épreuve déjà clôturée. /tentation classement, puis /tentation reveler.');
+  fail(active(s).length>0,'Aucun binôme actif.');
+  const pending=missing(s);
+  fail(!pending.length||i.options.getBoolean('passer_manquantes')===true,`${pending.length} réponses manquantes. /tentation statut ou /tentation cloturer passer_manquantes:Oui pour les passer explicitement.`);
+  for(const {q,c,id} of pending)setAnswer(s,id,'skip',c,q,true);
+  s.closedTrials??={};s.closedTrials[current(s).e]={at:Date.now(),by:id};s.auto=false;
+  return out(s,`🔒 Épreuve clôturée : réponses verrouillées, ${pending.length} réponses manquantes passées. Rien n’a été publié. /tentation classement puis /tentation reveler.`,{track:true});
+ }
  if(sub==='annuler'){fail(['inscriptions','jeu'].includes(s.phase),'Aucune saison active.');s.phase='annule';return out(s,'Saison annulée. Cartes et Champions inchangés.',{track:true});}
  if(sub==='pause'||sub==='reprise'){fail(s.phase==='jeu','Aucune partie en cours.');s.paused=sub==='pause';return out(s,s.paused?'Partie en pause.':'Partie reprise.',{track:true});}
- if(sub==='finale'){if(s.phase==='finale')return out(s,'Finale republiée.',{final:true});fail(s.phase==='jeu'&&batchQs(s).at(-1)===questions.at(-1)&&batchRevealed(s),'Termine et révèle toutes les épreuves avant la finale.');s.phase='finale';return out(s,'Finale publiée.',{final:true,track:true});}
- if(sub==='reveler'){fail(s.phase==='jeu'&&!s.paused,'Partie indisponible.');fail(missing(s).length===0,'Des réponses manquent dans cette épreuve. /tentation statut, relancer ou absent.');const ids=revealBatch(s);return out(s,ids.length?'Épreuve verrouillée et révélée.':'Épreuve déjà révélée : republication demandée.',{reveal:true,revealQuestions:ids.length?ids:undefined,track:true});}
- if(sub==='suivant'){fail(s.phase==='jeu'&&!s.paused&&batchRevealed(s),'Révèle toute l’épreuve actuelle avant de continuer.');const next=questions.indexOf(batchQs(s).at(-1))+1;fail(next<questions.length,'Dernière épreuve terminée : /tentation finale.');return startRound(s,next);}
+ if(sub==='finale'){if(s.phase==='finale')return out(s,'Finale republiée.',{final:true});fail(s.phase==='jeu'&&batchQs(s).at(-1)===questions.at(-1)&&batchRevealed(s)&&stagePublished(s,current(s).e),'Termine et révèle toutes les épreuves avant la finale.');s.phase='finale';return out(s,'Finale publiée.',{final:true,track:true});}
+ if(sub==='reveler'){fail(s.phase==='jeu'&&!s.paused,'Partie indisponible.');fail(stageClosed(s,current(s).e),'Clôture d’abord l’épreuve avec /tentation cloturer.');if(s.publishedTrials?.[current(s).e]&&i.options.getBoolean('republier')!==true)return out(undefined,'✅ Jauges déjà publiées. Pour les republier : /tentation reveler republier:Oui.');fail(missing(s).length===0,'Des réponses manquent dans cette épreuve.');const ids=revealBatch(s);return out(s,ids.length?'Jauges de compatibilité publiées.':'Épreuve déjà révélée : republication des jauges demandée.',{reveal:true,revealQuestions:ids.length?ids:undefined,track:true});}
+ if(sub==='suivant'){fail(s.phase==='jeu'&&!s.paused&&batchRevealed(s)&&stagePublished(s,current(s).e),'Révèle toute l’épreuve actuelle avant de continuer.');const next=questions.indexOf(batchQs(s).at(-1))+1;fail(next<questions.length,'Dernière épreuve terminée : /tentation finale.');return startRound(s,next);}
  if(sub==='relancer'){allowed(s);return out(s,`Envoi de toutes les questions restantes de ${current(s).epreuve}.`,{dispatch:true,track:true});}
  if(sub==='absent'){
   allowed(s);const u=i.options.getUser('membre',true).id,c=resolvePair(s,u,pairFilter(i)),n=i.options.getInteger('question');
@@ -418,7 +524,7 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
  throw Error('Commande inconnue.');});return after(i,res);}
 async function component(i){const [,season,qid,fourth,fifth]=i.customId.split(':');const action=fifth||fourth,token=fifth?fourth:undefined;const id=i.user.id;
  if(action==='form'){const s=await read();prepareBatch(s);const q=questions.find(q=>q.id===qid);fail(s?.season===season&&q&&token,'Ce formulaire n’est plus disponible.');allowed(s,q);fail(q.e==='E4','Formulaire obsolète. Utilise /tentation repondre.');const modal=new ModalBuilder().setCustomId(prefix(s,q)+':'+pairId(resolvePair(s,id,{token}))+':submit').setTitle(q.e==='E4'?'Classement':'Le miroir des défauts');const field=(key,label,max)=>row(new TextInputBuilder().setCustomId(key).setLabel(label.slice(0,45)).setStyle(q.e==='E4'?TextInputStyle.Short:TextInputStyle.Paragraph).setRequired(true).setMaxLength(max));if(q.e==='E4')modal.addComponents(field('rank','Ordre des 4 numéros (ex. 3,1,4,2)',15));else throw Error('Formulaire non prévu.');return i.showModal(modal);}
- if(qid==='signup'&&action==='open'){const s=await read();fail(s?.season===season&&s.phase==='inscriptions'&&i.guildId===guild,'Inscriptions fermées.');fail(s.signupVersion===3,'Ancien casting : la production doit annuler puis ouvrir une nouvelle saison.');const side=signupSide(s.roles,await memberRoles(id));fail(!Object.hasOwn(s.choices||{},id),'Tu as déjà choisi ton partenaire pour cette saison.');return i.editReply({content:`Choisis ${side==='femmes'?'un homme':'une femme'} du serveur. Tu disposes d’un seul choix personnel, même si plusieurs membres t’ont déjà choisi(e). Un choix mutuel confirme un seul binôme. En participant, tu confirmes être majeur(e). Les réponses données seront révélées publiquement.`,components:[row(new UserSelectMenuBuilder().setCustomId(`tent:${season}:signup:select`).setPlaceholder('Choisis ton partenaire').setMinValues(1).setMaxValues(1))],...no});}
+ if(qid==='signup'&&action==='open'){const s=await read();fail(s?.season===season&&s.phase==='inscriptions'&&i.guildId===guild,'Inscriptions fermées.');fail(s.signupVersion===3,'Ancien casting : la production doit annuler puis ouvrir une nouvelle saison.');const side=signupSide(s.roles,await memberRoles(id));fail(!Object.hasOwn(s.choices||{},id),'Tu as déjà choisi ton partenaire pour cette saison.');return i.editReply({content:`Choisis ${side==='femmes'?'un homme':'une femme'} du serveur. Tu disposes d’un seul choix personnel, même si plusieurs membres t’ont déjà choisi(e). Un choix mutuel confirme un seul binôme. En participant, tu confirmes être majeur(e). Certaines réponses données pourront être révélées publiquement à la demande de la production.`,components:[row(new UserSelectMenuBuilder().setCustomId(`tent:${season}:signup:select`).setPlaceholder('Choisis ton partenaire').setMinValues(1).setMaxValues(1))],...no});}
  const res=await change(async s=>{fail(s&&s.season===season,'Cette interaction appartient à une ancienne saison.');if(qid==='signup'){fail(action==='select'&&i.guildId===guild&&i.isUserSelectMenu(),'Inscription invalide.');const u=i.users.get(i.values[0]);fail(u,'Membre introuvable.');return register(s,id,u); }const q=questions.find(q=>q.id===qid);fail(s.phase==='jeu'&&s.bankVersion===64&&q&&batchQs(s).includes(q),'Cette question est terminée ou appartient à une ancienne version.');const r=round(s,q);
  if(action==='vote'){fail(i.guildId===guild&&q.e==='E7'&&r.revealed&&!s.paused,'Vote fermé.');const v=Number(i.values[0]);fail(Number.isInteger(v)&&v>=0&&v<4,'Vote invalide.');r.votes[id]=v;return out(s,'Vote enregistré, sans effet sur le score.');}
  allowed(s,q);fail(token,'Binôme manquant.');const c=resolvePair(s,id,{token});if(action==='skip')return setAnswer(s,id,'skip',c,q);if(action==='submit'){if(q.e==='E4')return setAnswer(s,id,parseRanking(i.fields.getTextInputValue('rank')),c,q);throw Error('Formulaire obsolète. Utilise /tentation repondre.');}
