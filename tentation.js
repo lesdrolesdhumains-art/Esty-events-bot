@@ -25,7 +25,7 @@ sub('cloturer','Production : verrouiller l’épreuve sans aucune révélation',
 sub('relancer','Production : envoyer toutes les questions manquantes de l’épreuve');sub('repondre','Répondre en privé si les MP sont fermés',s=>questionOpt(pairOpts(s)));
 sub('passer','Passer une question sans justification',s=>questionOpt(pairOpts(s)));sub('absent','Production : passer une ou toutes les questions pour un candidat absent',s=>questionOpt(pairOpts(userOpt(s,'membre','Candidat absent'))).addBooleanOption(o=>o.setName('toutes').setDescription('Passer toutes ses questions manquantes dans ce binôme')));
 sub('apercu','Propriétaire : toutes les réponses du binôme pour l’épreuve',questionOpt);
-sub('resultats','Propriétaire : consulter ou publier une réponse choisie',s=>questionOpt(s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent du binôme').setMinValue(1).setRequired(true))).addBooleanOption(o=>o.setName('public').setDescription('Publier une seule question après révélation (non par défaut)')));
+sub('resultats','Propriétaire : consulter ou publier les réponses d’un binôme',s=>questionOpt(s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent du binôme').setMinValue(1).setRequired(true))).addBooleanOption(o=>o.setName('public').setDescription('Publier les réponses du binôme après révélation (non par défaut)')));
 sub('sanction','Propriétaire : ajouter, annuler ou consulter les sanctions privées',s=>s.addIntegerOption(o=>o.setName('numero').setDescription('Numéro permanent du binôme').setMinValue(1)).addNumberOption(o=>o.setName('points').setDescription('Points à retirer sur 10 (0,1 à 10)').setMinValue(.1).setMaxValue(10)).addStringOption(o=>o.setName('motif').setDescription('Motif privé obligatoire pour une nouvelle sanction').setMaxLength(300)).addIntegerOption(o=>o.setName('epreuve').setDescription('Épreuve concernée (1 à 7, actuelle par défaut)').setMinValue(1).setMaxValue(7)).addStringOption(o=>o.setName('annuler').setDescription('Identifiant de la sanction à annuler').setMaxLength(36)));
 sub('admin','Propriétaire : autoriser ou retirer un coanimateur',s=>userOpt(s,'membre','Coanimateur').addBooleanOption(o=>o.setName('autorise').setDescription('Autoriser (oui) ou retirer (non)').setRequired(true)));
 sub('statut','Production : tableau détaillé des réponses par binôme',s=>s.addIntegerOption(o=>o.setName('question').setDescription('Numéro de question (facultatif, question actuelle par défaut)').setMinValue(1).setMaxValue(69)));sub('classement','Propriétaire : notes et classement confidentiels');sub('pause','Production : suspendre le jeu');sub('reprise','Production : reprendre le jeu');sub('finale','Production : annoncer les deux titres');sub('annuler','Production : annuler la saison sans toucher aux cartes');
@@ -245,6 +245,34 @@ function responseBlock(s,q,c,publicView=false){
  }
  return body;
 }
+// One public message for the current bank; future longer banks are paginated safely.
+async function publishPairAnswers(i,s,c,qs){
+ fail(qs.every(q=>stagePublished(s,q.e)),'Révèle d’abord l’épreuve concernée.');
+ const complete=q=>[c.a,c.b].every(id=>{const v=answer(s,c,id,q);return v!==undefined&&v!=='skip';});
+ const count=qs.filter(complete).length;
+ fail(count>0,'Questions passées ou incomplètes : aucune publication.');
+ const header='🏝️ **'+qs[0].epreuve+'**\n💘 '+pair(c),pages=[];let page=header;
+ for(const q of qs){
+  const block=responseBlock(s,q,c,true);
+  fail(header.length+block.length+2<=3900,'Une réponse dépasse la limite de publication.');
+  if(page.length+block.length+2>3900){pages.push(page);page=header;}
+  page+='\n\n'+block;
+ }
+ pages.push(page);
+ const ch=await client.channels.fetch(s.channel);
+ fail(ch?.guildId===guild&&ch.isTextBased()&&typeof ch.send==='function','Salon de la Tentation inaccessible.');
+ let sent=0;
+ try{
+  for(const [j,description] of pages.entries()){
+   const title='🎙️ Les confidences de la Maîtresse du Jeu'+(pages.length>1?' · '+(j+1)+'/'+pages.length:'');
+   await ch.send({embeds:[new EmbedBuilder().setTitle(title).setDescription(description).setColor(0xe83e8c)],...no});sent++;
+  }
+ }catch(e){
+  if(!sent)throw e;
+  return i.editReply({content:'⚠️ Publication partielle : '+sent+'/'+pages.length+' messages envoyés. Les réponses et le score n’ont pas changé. Vérifie le salon avant de réessayer.',...no});
+ }
+ return i.editReply({content:'✅ '+count+'/'+qs.length+' questions du binôme publiées, sans points. '+(qs.length-count?'Les questions passées ou incomplètes sont signalées sans dévoiler leur contenu.':'Toutes les réponses ont été publiées.'),...no});
+}
 async function privateReport(i,title,blocks){
  const pages=[];let page='';
  for(const block of blocks){
@@ -421,7 +449,7 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
   fail(n==null||q,'Question inconnue.');
   const qs=q?[q]:batchQs(s);fail(qs.length&&qs.every(q=>round(s,q)&&stageClosed(s,q.e)),'Clôture cette épreuve avant de consulter les réponses.');
   if(pub){
-   fail(q,'Pour publier, indique le numéro d’une seule question.');
+   if(!q)return publishPairAnswers(i,s,c,qs);
    fail(stagePublished(s,q.e),'Révèle d’abord l’épreuve concernée.');
    const a=answer(s,c,c.a,q),b=answer(s,c,c.b,q);
    fail(a!==undefined&&b!==undefined&&a!=='skip'&&b!=='skip','Question passée ou incomplète : aucune publication.');
