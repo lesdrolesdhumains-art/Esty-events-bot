@@ -103,11 +103,11 @@
         },
         {
           "id": "E2Q03",
-          "question": "Appeler une autre personne « mon cœur » ou « mon bébé »."
+          "question": "Donner un surnom mignon à une autre personne."
         },
         {
           "id": "E2Q04",
-          "question": "Entretenir quotidiennement une conversation avec son ex."
+          "question": "Envoyer ne serait-ce qu'un seul message à son ex."
         },
         {
           "id": "E2Q05",
@@ -115,11 +115,11 @@
         },
         {
           "id": "E2Q06",
-          "question": "Se faire passer pour célibataire auprès d'une nouvelle rencontre."
+          "question": "Ne pas dire à une nouvelle rencontre que l'on est en couple."
         },
         {
           "id": "E2Q07",
-          "question": "Envoyer des photos de soi dans le but de séduire quelqu'un d'autre."
+          "question": "Envoyer des photos de soi-même à une autre personne."
         },
         {
           "id": "E2Q08",
@@ -131,11 +131,19 @@
         },
         {
           "id": "E2Q10",
-          "question": "Confier ses problèmes de couple à une personne qui cherche ouvertement à nous séduire."
+          "question": "Confier ses problèmes de couple à une personne du sexe opposé."
         },
         {
           "id": "E2Q11",
           "question": "Faire des rêves érotiques sur son ex."
+        },
+        {
+          "id": "E2Q12",
+          "question": "Dormir dans le même lit qu'un ami du sexe opposé, sans qu'il ne se passe absolument rien."
+        },
+        {
+          "id": "E2Q13",
+          "question": "Danser collé-serré avec une autre personne en soirée, sans aucune intention d'aller plus loin."
         }
       ],
       "choix": [
