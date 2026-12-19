@@ -2,7 +2,7 @@
 const {SlashCommandBuilder,ChannelType,MessageFlags,ActionRowBuilder,ButtonBuilder,ButtonStyle, StringSelectMenuBuilder,UserSelectMenuBuilder,ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder}=require('discord.js');
 const {randomUUID}=require('node:crypto');
 const {bank,questions,fresh,points,standings,stageClosed,penaltyFor,compatibility,titles,setMirrorChoice,parseRanking,assertSignupRole,signupSide,choosePartner,answerKey,pairId,manualKey,resolvePair}=require('./tentation-core');
-const BANK_VERSION=613, LEGACY_BANK_VERSION=64;
+const BANK_VERSION=614, PREVIOUS_BANK_VERSION=613, LEGACY_BANK_VERSION=64;
 const E=MessageFlags.Ephemeral, no={allowedMentions:{parse:[]}}, mention=id=>`<@${id}>`;
 const pair=c=>`${mention(c.a)} & ${mention(c.b)}`;
 const fail=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -68,11 +68,14 @@ async function handleParler(i){
  return publishSpeech(i,await speakChannel(parts[2]),i.fields.getTextInputValue('message'),parts[3]==='1');
 }
 async function init(db,bot){pool=db;client=bot;guild=process.env.GUILD_ID;owner=process.env.OWNER_ID;await pool.query('CREATE TABLE IF NOT EXISTS ldh_tentation_state (guild_id TEXT PRIMARY KEY, state JSONB NOT NULL)');}
-// The only modified stage is E2. Never reinterpret an answer already submitted to its old wording.
+// E3 changed in V6.14, E2 changed in V6.13. Upgrade only before the affected stage.
 function upgradeBank(s){
- if(!s||s.bankVersion!==LEGACY_BANK_VERSION||!['jeu','finale'].includes(s.phase))return s;
- const firstStageOnly=s.phase==='jeu'&&Number.isInteger(s.index)&&s.index>=0&&s.index<12&&Object.keys(s.rounds||{}).every(id=>/^E1Q\d{2}$/.test(id))&&Object.keys(s.closedTrials||{}).every(id=>id==='E1')&&Object.keys(s.publishedTrials||{}).every(id=>id==='E1');
- fail(firstStageOnly,'V6.13 : ancienne épreuve 2 déjà lancée. Réinstalle V6.12 pour préserver les réponses. Ne réinitialise pas la saison.');
+ if(!s||![PREVIOUS_BANK_VERSION,LEGACY_BANK_VERSION].includes(s.bankVersion)||!['jeu','finale'].includes(s.phase))return s;
+ const from613=s.bankVersion===PREVIOUS_BANK_VERSION;
+ const acceptedStages=from613?['E1','E2']:['E1'];
+ const maxIndex=from613?25:12;
+ const safe=s.phase==='jeu'&&Number.isInteger(s.index)&&s.index>=0&&s.index<maxIndex&&Object.keys(s.rounds||{}).every(id=>acceptedStages.includes(id.slice(0,2))&&/^E[12]Q\d{2}$/.test(id))&&Object.keys(s.closedTrials||{}).every(id=>acceptedStages.includes(id))&&Object.keys(s.publishedTrials||{}).every(id=>acceptedStages.includes(id));
+ fail(safe,from613?'V6.14 : ancienne épreuve 3 déjà lancée. Réinstalle V6.13 pour préserver les réponses. Ne réinitialise pas la saison.':'V6.14 : ancienne épreuve 2 déjà lancée. Réinstalle V6.12 pour préserver les réponses. Ne réinitialise pas la saison.');
  s.bankVersion=BANK_VERSION;
  return s;
 }
@@ -351,7 +354,7 @@ function statusEmbed(s,index=s.index){
  const cs=active(s);
  const lines=[`Phase : **${s.phase}${s.paused?' (pause)':''}** · ${cs.length} binômes actifs · ${s.couples.length-cs.length} retiré(s)`];
  if(old)lines.push('Saison lancée sous une ancienne version : vérification détaillée indisponible.');
- else if(q)lines.push(`**${q.epreuve} — Question ${index+1}/${questions.length}**\n${q.titre?q.titre+' — ':''}${q.question}\n${!r?'Question non lancée.':stagePublished(s,q.e)?'🔒 Jauges publiées':stageClosed(s,q.e)?'🔒 Clôturée, jauges non publiées':r.revealed?'🔒 Question déjà révélée (ancienne version)':'🔓 Réponses en cours'}`);
+ else if(q)lines.push(`**${q.epreuve} — Question ${index+1}/${questions.length}**\n${q.titre?q.titre+' — ':''}${q.question}${q.e==='E3'?'\nA — '+q.choix[0]+'\nB — '+q.choix[1]:''}\n${!r?'Question non lancée.':stagePublished(s,q.e)?'🔒 Jauges publiées':stageClosed(s,q.e)?'🔒 Clôturée, jauges non publiées':r.revealed?'🔒 Question déjà révélée (ancienne version)':'🔓 Réponses en cours'}`);
  else lines.push('Inscriptions en cours ; aucune question lancée.');
  const rows=[];
  for(const [j,c] of cs.entries()){
@@ -550,7 +553,7 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
  const res=await change(async s=>{
  if(sub==='ouvrir'){fail(!s||['finale','annule'].includes(s.phase),'Une saison est déjà active. Termine-la ou annule-la avant.');const c=i.options.getChannel('salon',true);fail(c.guildId===guild,'Salon incorrect.');const oldAdmins=s?.admins||[];s=fresh(c.id,randomUUID().slice(0,12));s.admins=oldAdmins;s.auto=false;s.follow=false;const femmes=i.options.getRole('femmes',true),hommes=i.options.getRole('hommes',true);fail(femmes.id!==hommes.id&&femmes.id!==guild&&hommes.id!==guild,'Choisis deux rôles distincts, différents de @everyone.');s.roles={femmes:femmes.id,hommes:hommes.id};return out(s,'Inscriptions ouvertes !',{signup:true,notice:'🏝️ **LA TENTATION DES DRÔLES D’HUMAINS — INSCRIPTIONS OUVERTES**\n💘 **Cette fois, tout le monde a le pouvoir !** Mesdames, choisissez un homme. Messieurs, choisissez une femme. Chacun dispose d’un seul choix personnel, mais peut être choisi autant de fois que le casting le permet. Le binôme est inscrit directement, sans validation supplémentaire. Si vous vous choisissez mutuellement, la production annoncera votre match et vous ne jouerez qu’une seule fois ensemble ! Jeu réservé aux majeurs. Certaines réponses données pourront être révélées publiquement à la demande de la production ; chacun peut passer une question ou se retirer avec /tentation retirer. Sept épreuves, deux titres, et beaucoup de popcorn !'});}
  fail(s,'Aucune saison ouverte.');
- if(s.phase==='finale'&&s.bankVersion===LEGACY_BANK_VERSION)upgradeBank(s);
+ if(s.phase==='finale'&&[PREVIOUS_BANK_VERSION,LEGACY_BANK_VERSION].includes(s.bankVersion))upgradeBank(s);
  if(['jeu','finale'].includes(s.phase)&&s.bankVersion!==BANK_VERSION&& !['couples','annuler','retirer','admin'].includes(sub))throw Error('Partie lancée sous V6.3 : termine-la avec V6.3 avant d’installer V6.4.');
  if(sub==='admin'){const u=i.options.getUser('membre',true);fail(!u.bot&&u.id!==owner,'Choisis un autre membre humain.');s.admins=(s.admins||[]).filter(x=>x!==u.id);if(i.options.getBoolean('autorise',true))s.admins.push(u.id);return out(s,'Droits de coanimation mis à jour.');}
  if(sub==='inscrire')return register(s,id,i.options.getUser('partenaire',true));

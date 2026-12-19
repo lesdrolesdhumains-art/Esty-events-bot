@@ -218,8 +218,8 @@
           "id": "E3Q08",
           "question": "Que préfères-tu ?",
           "choix": [
-            "Un partenaire qui parle beaucoup mais agit peu",
-            "Un partenaire qui parle peu mais agit beaucoup"
+            "Faire l'amour souvent, mais sans grande passion",
+            "Faire l'amour rarement, mais de manière très passionnée"
           ]
         },
         {
@@ -244,6 +244,22 @@
           "choix": [
             "Une complicité émotionnelle exceptionnelle",
             "Une alchimie physique incroyable"
+          ]
+        },
+        {
+          "id": "E3Q12",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Être le plus grand amour de son partenaire",
+            "Être sa meilleure expérience sexuelle"
+          ]
+        },
+        {
+          "id": "E3Q13",
+          "question": "Que préfères-tu ?",
+          "choix": [
+            "Une sexualité vanille, douce et romantique",
+            "Une sexualité intense, sauvage et audacieuse"
           ]
         }
       ]
