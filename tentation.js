@@ -121,6 +121,8 @@ async function prompt(s,id,c,q=current(s),compact=false,cachedNames=null){
  fail(c,'Tu ne participes pas à cette saison.');const p=prefix(s,q)+':'+pairId(c);
  const choices=q.e==='E1'?(cachedNames||await names(c)):q.choix;
  let content=compact?`**Q${qNumber(q)}.** ${q.titre?q.titre+' — ':''}${q.e==='E5'?'Sur toi : ':''}${q.question}`:`💘 Binôme : ${pair(c)}\n🏝️ **${q.epreuve}** — ${qNumber(q)}/${questions.length}\n${q.titre?`**${q.titre}**\n`:''}${q.e==='E5'?'Sur toi : ':''}${q.question}\nEn répondant, tu confirmes être majeur(e) et accepter que cette réponse puisse être publiée dans le salon du jeu à la demande de la production. Tu peux passer sans justification.`;
+ // A dilemma's real question consists of its two choices. Display both before the menu.
+ if(q.e==='E3')content+=`\n**A.** ${choices[0]}\n**B.** ${choices[1]}`;
  const components=[];const skipOpt={label:'Passer cette question',value:'skip'};
  if(q.e==='E4'){
   content+=`\n${q.consigne}\n`+choices.map((x,j)=>`${j+1}. ${x}`).join(' · ');
@@ -140,7 +142,7 @@ async function packedPrompts(s,id,c,qs){
  const header=`💘 Binôme : ${pair(c)}\n🏝️ **${current(s).epreuve}**\nRéponds aux questions dans l’ordre que tu veux, sans concertation. Une jauge de compatibilité sera publiée à la fin de l’épreuve. Certaines réponses pourront être dévoilées par la production. En répondant tu confirmes être majeur(e) et accepter leur publication éventuelle.\n`;
  for(const q of qs){
   const payload=await prompt(s,id,c,q,true,cache);
-  if(!page||page.components.length+payload.components.length>5||page.content.length+payload.content.length>1850){
+  if(!page||page.components.length+payload.components.length>5||page.content.length+payload.content.length+2>1850){
    page={content:header,components:[],qs:[]};pages.push(page);
   }
   page.content+='\n'+payload.content+'\n';page.components.push(...payload.components);page.qs.push(q);
