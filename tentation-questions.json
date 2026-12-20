@@ -14,15 +14,16 @@
   ],
   "regles_proposees": {
     "score_par_epreuve": 10,
-    "score_total_max": 70,
-    "normalisation": "10 * somme_points / nombre_questions_evaluables. Exclure les questions passées par au moins un partenaire. Épreuve sans réponse évaluable : non classée.",
-    "minimum_questions_evaluables_par_epreuve": "Au moins la moitié des questions, arrondie au supérieur ; sinon couple non classé au général.",
-    "classement_general": "Somme des 7 scores non arrondis ; affichage à 2 décimales ; classement dévoilé uniquement en finale.",
+    "score_total_max": 75,
+    "normalisation": "Épreuves 1 à 7 : 10 * somme_points / nombre_questions_evaluables. Exclure les questions passées par au moins un partenaire. Épreuve sans réponse évaluable : non classée. Épreuve 8 : 2,5 points par vote qui correspond au texte écrit pour son binôme ; 0 pour un vote incorrect, passé ou indisponible.",
+    "minimum_questions_evaluables_par_epreuve": "Épreuves 1 à 7 : au moins la moitié des questions, arrondie au supérieur ; sinon couple non classé au général. Épreuve 8 : les votes manquants n'ajoutent pas de points, mais n'excluent pas du classement un binôme admissible.",
+    "classement_general": "Somme des 7 scores sur 10 et du score final sur 5 non arrondis ; affichage à 2 décimales ; classement dévoilé uniquement en finale.",
     "egalites": "Ex æquo pour chaque titre. Si tous les scores sont identiques, ne pas attribuer le titre Couple à Problèmes.",
-    "public": "Vote facultatif en épreuve 7, sans effet sur le score.",
+    "public": "Pas de vote du public comptant pour le classement. Épreuve 8 : vote anonyme des participants, une fois les textes verrouillés.",
     "passer": "Autorisé sans justification, sans révéler une réponse isolée.",
     "tentateurs": false,
-    "cartes_problemes": false
+    "cartes_problemes": false,
+    "score_epreuve_8": 5
   },
   "epreuves": [
     {
@@ -485,6 +486,51 @@
             "Tu prends l'autre pour acquis.",
             "Tu cherches toujours les problèmes."
           ]
+        },
+        {
+          "id": "E5Q06",
+          "question": "Quelle est ta plus grande peur en amour ?",
+          "question_partenaire": "Quelle est la plus grande peur en amour de ton partenaire ?",
+          "choix": [
+            "Être abandonné(e)",
+            "Être trompé(e)",
+            "Ne pas être à la hauteur",
+            "Être remplacé(e)",
+            "Perdre sa liberté",
+            "Ne plus être désiré(e)",
+            "Être aimé(e) moins que l'on aime",
+            "Souffrir à nouveau"
+          ]
+        },
+        {
+          "id": "E5Q07",
+          "question": "Quel est ton comportement lors d’une dispute ?",
+          "question_partenaire": "Quel est le comportement de ton partenaire lors d’une dispute ?",
+          "choix": [
+            "Se renfermer",
+            "Bouder",
+            "Monter rapidement dans les tours",
+            "Chercher immédiatement à se réconcilier",
+            "Attendre que l'autre fasse le premier pas",
+            "Faire semblant que tout va bien",
+            "Dire des choses que l'on regrette",
+            "Fuir la discussion"
+          ]
+        },
+        {
+          "id": "E5Q08",
+          "question": "Quel est ton tempérament dans l’intimité ?",
+          "question_partenaire": "Quel est le tempérament de ton partenaire dans l’intimité ?",
+          "choix": [
+            "Romantique",
+            "Passionné",
+            "Dominant",
+            "Plutôt dans le lâcher-prise",
+            "Timide",
+            "Audacieux",
+            "Taquin",
+            "Sensuel"
+          ]
         }
       ]
     },
@@ -530,6 +576,14 @@
         {
           "id": "E6Q09",
           "question": "Ton partenaire te dit qu'il trouve un autre membre du serveur particulièrement sexy."
+        },
+        {
+          "id": "E6Q10",
+          "question": "Ton partenaire publie sur les réseaux sociaux une photo de lui-même que tu trouves un peu trop sexy."
+        },
+        {
+          "id": "E6Q11",
+          "question": "Ton partenaire sort en soirée sans toi."
         }
       ],
       "choix": [
@@ -602,6 +656,21 @@
           "id": "E7Q10",
           "titre": "Le double discours",
           "question": "A s'autorise des comportements qu'il n'accepterait pas de la part de B. Lorsqu'on lui fait remarquer cette contradiction, A affirme que le contexte est différent."
+        },
+        {
+          "id": "E7Q11",
+          "titre": "Le passé amoureux",
+          "question": "A souhaite tout connaître du passé amoureux et sexuel de B. B refuse de répondre à certaines questions, considérant que son passé lui appartient. A estime qu'une relation sérieuse doit reposer sur une transparence totale."
+        },
+        {
+          "id": "E7Q12",
+          "titre": "Le besoin de solitude",
+          "question": "A souhaite régulièrement passer des soirées seul, sans messages ni appels. B se sent rejeté et considère que le couple devrait être prioritaire. A explique avoir besoin de moments de solitude pour son équilibre personnel."
+        },
+        {
+          "id": "E7Q13",
+          "titre": "Le plaisir en solitaire",
+          "question": "A regarde régulièrement du contenu pornographique pour se masturber. B estime qu'en couple, cela ne devrait pas être nécessaire et se sent insuffisant aux yeux de A. A considère que la masturbation relève de son intimité personnelle et qu'elle n'a aucun rapport avec son amour ni son désir pour B."
         }
       ],
       "choix": [
@@ -609,6 +678,20 @@
         "B a tort",
         "Les deux ont tort",
         "Aucun des deux n'a tort"
+      ]
+    },
+    {
+      "id": "E8",
+      "titre": "Les mots du cœur",
+      "type": "coeur_anonyme",
+      "maximum": 5,
+      "introduction": "Écris un message de réconfort, puis choisis anonymement le texte qui te touche le plus.",
+      "bareme": "2,5 points par membre qui choisit le texte écrit pour son binôme. 5 points maximum.",
+      "questions": [
+        {
+          "id": "E8Q01",
+          "question": "Ton partenaire a passé une très mauvaise journée. En deux phrases maximum, écris-lui un SMS qui pourrait lui faire du bien, le rassurer et lui redonner le sourire."
+        }
       ]
     }
   ]

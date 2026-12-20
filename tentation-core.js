@@ -4,6 +4,7 @@ const questions=bank.flatMap(e=>e.questions.map(q=>({...q,e:e.id,type:e.type,cho
 const fresh=(channel,season)=>({channel,season,phase:'inscriptions',signupVersion:3,choices:{},couples:[],excluded:[],index:-1,rounds:{}});
 const same=(a,b)=>a===b;
 function points(q,a,b,manual){
+ if(q.e==='E8')return null; // Votes are scored by heartScore using the frozen per-slot ballots.
  if(a==null||b==null||a==='skip'||b==='skip')return null;
  if(q.e==='E5'){
   if(![a,b].every(v=>Array.isArray(v)&&v.length===2&&v.every(x=>Number.isInteger(x)&&x>=0&&x<q.choix.length)))return undefined;
@@ -16,6 +17,57 @@ function points(q,a,b,manual){
 const pairId=c=>`${c.a}.${c.b}`;
 const answerKey=(r,c,id)=>r.pairVersion===2?`${pairId(c)}:${id}`:r.pairScoped?`${c.a}:${id}`:id;
 const manualKey=(r,c)=>r.pairVersion===2?pairId(c):c.a;
+// Final round: one anonymous text and one vote per participant/pair.
+// Ballots freeze once the writing phase closes. Only local choice numbers reach Discord.
+const heartKey=(r,c,id)=>answerKey(r,c,id);
+const heartPartner=(c,id)=>id===c.a?c.b:c.a;
+const heartText=(r,c,id)=>r.heartTexts?.[heartKey(r,c,id)];
+const heartBallot=(r,c,id)=>r.heartBallots?.[heartKey(r,c,id)]||[];
+function validateHeartText(value){
+ const t=String(value??'').trim().normalize('NFC');
+ if(!/\p{L}/u.test(t)||t.length>300)throw Error('Écris un message de 1 à 300 caractères.');
+ // Reject links, user mentions, handles, and hidden/control characters; names and
+ // recognizable private details remain a rule players must honor.
+ if(/[@<>]|https?:|www\.|discord\.gg|[\p{Cc}\p{Cf}]/iu.test(t))throw Error('Texte anonyme sur une seule ligne, sans mention, lien ni caractère caché.');
+ const sentences=t.split(/[.!?…]+/u).filter(x=>x.trim());
+ if(sentences.length>2)throw Error('Deux phrases maximum, s’il te plaît. Évite les abréviations avec des points.');
+ if(t==='skip')throw Error('Écris un véritable message.');
+ return t;
+}
+function freezeHeart(s,r,randomInt=require('node:crypto').randomInt){
+ if(r.heartPhase!=='writing')throw Error('Les textes sont déjà verrouillés.');
+ r.heartTexts??={};r.heartPool=[];r.heartBallots={};r.answers={};r.delivery={};
+ const cs=s.couples.filter(c=>!c.withdrawn);
+ const slots=cs.flatMap(c=>[c.a,c.b].map(id=>({c,id,k:heartKey(r,c,id)})));
+ for(const {k,id} of slots){
+  const t=r.heartTexts[k];
+  if(typeof t==='string'&&t!=='skip')r.heartPool.push({key:k,author:id,text:t});
+ }
+ for(const {c,id,k} of slots){
+  const target=heartKey(r,c,heartPartner(c,id));
+  const indices=r.heartPool.flatMap((e,j)=>e.author!==id?[j]:[]);
+  // No automatic win with a single available choice. A skipped author or
+  // a missing partner message cannot produce a fair ballot.
+  if(!r.heartPool.some(e=>e.key===k)||!r.heartPool.some(e=>e.key===target)||indices.length<2){
+   r.answers[k]='skip';continue;
+  }
+  for(let j=indices.length-1;j>0;j--){const i=randomInt(j+1);[indices[i],indices[j]]=[indices[j],indices[i]];}
+  r.heartBallots[k]=indices;
+ }
+ r.heartPhase='voting';
+}
+function heartOutcome(r,c,id){
+ if(!r)return null;
+ const n=r.answers?.[heartKey(r,c,id)],list=heartBallot(r,c,id);
+ if(!Number.isInteger(n)||n<0||n>=list.length)return null;
+ const entry=r.heartPool?.[list[n]];
+ if(!entry||entry.author===id)return null;
+ return entry.key===heartKey(r,c,heartPartner(c,id));
+}
+function heartScore(r,c){
+ return [c.a,c.b].filter(id=>heartOutcome(r,c,id)===true).length*2.5;
+}
+const stageMax=e=>e==='E8'?5:10;
 function resolvePair(s,id,{femme,homme,token,preferMissing=false,round}={}){
  const matches=s.couples.filter(c=>!c.withdrawn&&(c.a===id||c.b===id)&&(!femme||c.a===femme)&&(!homme||c.b===homme)&&(!token||(token.includes('.')?pairId(c)===token:c.a===token)));
  if(!matches.length)throw Error('Binôme introuvable.');
@@ -29,6 +81,12 @@ const penaltyFor=(s,c,e)=>(s.penalties||[]).filter(p=>p.pair===pairId(c)&&p.stag
 function standings(s){return s.couples.filter(c=>!c.withdrawn).map(c=>{
  const by=bank.map(e=>{
   const closed=stageClosed(s,e.id);
+  if(e.id==='E8'){
+   const r=s.rounds[e.questions[0].id],n=[c.a,c.b].filter(id=>heartOutcome(r,c,id)!==null).length;
+   const rawScore=closed?heartScore(r,c):null,penalty=penaltyFor(s,c,e.id);
+   // Missing or passed votes contribute zero. They don't disqualify an otherwise eligible pair.
+   return {id:e.id,n,min:0,closed,rawScore,penalty,score:rawScore===null?null:Math.max(0,rawScore-penalty)};
+  }
   const ps=e.questions.map(q=>{const r=s.rounds[q.id];if(!r||(!closed&&!r.revealed))return null;return points({...q,e:e.id},r.answers[answerKey(r,c,c.a)],r.answers[answerKey(r,c,c.b)],r.manual?.[manualKey(r,c)]);}).filter(x=>typeof x==='number');
   const rawScore=ps.length?10*ps.reduce((a,b)=>a+b,0)/ps.length:null;
   const penalty=penaltyFor(s,c,e.id);
@@ -37,8 +95,9 @@ function standings(s){return s.couples.filter(c=>!c.withdrawn).map(c=>{
  return {c,by,eligible:by.every(e=>e.closed&&e.n>=e.min),total:by.reduce((a,b)=>a+(b.closed?(b.score??0):0),0),rawTotal:by.reduce((a,b)=>a+(b.closed?(b.rawScore??0):0),0)};
  }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.total-a.total);}
 function compatibility(stage){
- if(!stage?.closed||stage.n<stage.min||stage.rawScore===null)return '⚪ Compatibilité non évaluée (réponses insuffisantes)';
- const level=stage.rawScore<2?0:stage.rawScore<4?1:stage.rawScore<6?2:stage.rawScore<8?3:4;
+ if(!stage?.closed||stage.n<stage.min||stage.rawScore===null||(stage.id==='E8'&&stage.n===0))return '⚪ Compatibilité non évaluée (réponses insuffisantes)';
+ const normalized=stage.rawScore*10/stageMax(stage.id);
+ const level=normalized<2?0:normalized<4?1:normalized<6?2:normalized<8?3:4;
  const bars=['🟥⬜⬜⬜⬜','🟧🟧⬜⬜⬜','🟨🟨🟨⬜⬜','🟩🟩🟩🟩⬜','💚💚💚💚💚'];
  return bars[level]+' · '+['Très différente','À apprivoiser','Complicité en construction','Belle complicité','Ultra complices'][level];
 }
@@ -89,4 +148,4 @@ function choosePartner(s,id,target,side){
  if(mutual)c.mutual=true;
  return {c,created,mutual};
 }
-module.exports={setMirrorChoice,signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,stageClosed,penaltyFor,compatibility,titles,parseRanking,assertSignupRole};
+module.exports={stageMax,heartKey,heartPartner,heartText,heartBallot,validateHeartText,freezeHeart,heartOutcome,heartScore,setMirrorChoice,signupSide,choosePartner,pairId,manualKey,resolvePair,answerKey,assignPair,bank,questions,fresh,points,standings,stageClosed,penaltyFor,compatibility,titles,parseRanking,assertSignupRole};
