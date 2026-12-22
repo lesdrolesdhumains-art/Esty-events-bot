@@ -575,10 +575,22 @@ async function slash(i){const sub=i.options.getSubcommand(),id=i.user.id;if(['ou
   const target='918637213162537011';
   fail(owner&&target!==owner,'Identifiant propriétaire mal configuré.');
   const s=await read();prepareBatch(s);allowed(s,undefined,true);
-  fail(current(s)?.e!=='E8','La finale reste réellement anonyme. Résultats accessibles après clôture via /tentation resultats.');
   const c=active(s).find(c=>(c.a===owner&&c.b===target)||(c.b===owner&&c.a===target));
   fail(c,'Le binôme configuré ne participe pas à cette saison.');
   const n=i.options.getInteger('question');
+  if(current(s)?.e==='E8'){
+   const q=current(s),r=round(s,q);
+   fail(n==null||n===qNumber(q),'Question hors épreuve.');
+   const sms=heartText(r,c,target);
+   if(sms===undefined)return i.editReply({content:'Tropi n’a pas encore écrit son SMS.',...no});
+   if(sms==='skip')return i.editReply({content:'Tropi a passé l’écriture du SMS.',...no});
+   let content='💌 **Aperçu privé de Tropi — Les mots du cœur**\n'+safeHeartText(sms);
+   if(r.heartPhase==='voting'){
+    const number=heartBallot(r,c,id).findIndex(j=>r.heartPool?.[j]?.key===heartKey(r,c,target));
+    content+='\n\n'+(number>=0?'Dans ton bulletin de vote pour ce binôme, son SMS correspond au **Texte '+(number+1)+'**.':'Ce SMS ne figure pas dans ton bulletin (vote indisponible).');
+   }else content+='\n\nLe numéro dans ton bulletin sera disponible au lancement des votes.';
+   return i.editReply({content,...no});
+  }
   if(n==null)return i.editReply({embeds:previewBatch(s,c,target),...no});
   const q=questions[n-1];fail(q,'Question inconnue.');allowed(s,q,true);const v=answer(s,c,target,q);
   return i.editReply({content:v===undefined?'Tropi n’a pas encore répondu entièrement à cette question.':v==='skip'?'Tropi a passé cette question.':`🏝️ **${q.epreuve}** — Question ${qNumber(q)}/${questions.length}\n${q.question}\n**Réponse de Tropi :** ${displayAnswer(q,v,c)}`,...no});
