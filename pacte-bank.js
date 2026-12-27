@@ -102,30 +102,357 @@ const missionText=[
 "Fais inventer une formule magique bienveillante par trois joueurs."
 ];
 const missions=missionText.map((text,i)=>({id:i+1,text}));
-const challenges=[
-{title:'La serrure du vestibule',prompt:'Trouvez le code à 3 chiffres : le premier vaut 2×3, le deuxième est le premier moins 4, le dernier est la somme des deux premiers. Répondez seulement avec le code.',answer:'628'},
-{title:'Les masques du mensonge',prompt:'Une seule affirmation est fausse. A : un triangle a trois côtés. B : une heure dure 60 minutes. C : un octogone a six côtés. Répondez A, B ou C.',answer:'c'},
-{title:'Le prix de la confiance',prompt:'Choisissez secrètement COLLECTIF ou INDIVIDUEL. Si la moitié au moins choisit collectif, ceux qui l’ont choisi remportent une protection. Sinon seuls les choix individuels sont récompensés.',type:'trust'},
-{title:'La mémoire du manoir',prompt:'Ouvrez l’épreuve, mémorisez cette liste sans revenir au message : clé, lune, verre, plume, rose. Quel est le quatrième mot ?',answer:'plume'},
-{title:'Les portraits anonymes',prompt:'Imaginez une description en une phrase de votre portrait dans le manoir. Esty choisira les propositions selon leur originalité, sans publier de données privées.',type:'manual'},
-{title:'Le labyrinthe',prompt:'Départ A. A mène à B ou C. B mène à D, D est un cul-de-sac. C mène à E, E à F, F est la sortie. Donnez le chemin complet, sans espaces.',answer:'acef'},
-{title:'Les reliques disparues',prompt:'Les indices sont : 1 — L’objet s’utilise la nuit. 2 — On le tient à la main. 3 — Il éclaire grâce à une flamme protégée. Quelle relique recherchez-vous ?',answer:'lanterne'},
-{title:'Le dilemme des alliés',prompt:'Choisissez secrètement un autre joueur actif. Les choix mutuels obtiennent chacun un bouclier. Répondez via le bouton Choisir un allié.',type:'ally'},
-{title:'Les messages cryptés',prompt:'Chaque lettre a été décalée de +1 dans l’alphabet. Déchiffrez PNCSF (sans espace).',answer:'ombre'},
-{title:'L’épreuve des sacrifices',prompt:'Choisissez un joueur à protéger : s’il est actif, il reçoit une protection à votre place. Utilisez le bouton Choisir un allié.',type:'sacrifice'},
-{title:'La dernière serrure',prompt:'Complétez la suite 2, 6, 12, 20, 30, ?. Répondez avec le nombre.',answer:'42'},
-{title:'Le code des miroirs',prompt:'Renversez l’ordre des lettres de NEIDRAG en ignorant les espaces. Quel mot se cache derrière le miroir ?',answer:'gardien'},
-{title:'Les trois chandelles',prompt:'Trois chandelles brûlent. Vous en éteignez deux. Combien restent allumées ?',answer:'1'},
-{title:'L’horloge interdite',prompt:'Il est 21h15. Dans 2 heures et 50 minutes, quelle heure sera-t-il ? Format HH:MM.',answer:'00:05'},
-{title:'Le portrait sans visage',prompt:'Inventez une phrase qui décrit un suspect fictif sans nommer un véritable joueur. Esty validera les réponses créatives.',type:'manual'}
+const rawChallenges=[
+ {
+  "title": "La serrure du vestibule",
+  "questions": [
+   [
+    "Le premier chiffre vaut 2×3, le suivant vaut le premier moins 4, le dernier est la somme des deux. Quel code ?",
+    "628"
+   ],
+   [
+    "Quel nombre suit 3, 6, 12, 24 ?",
+    "48"
+   ],
+   [
+    "Le code contient 3 chiffres. Leur somme vaut 12 : le premier est 4, le second 5. Donne le code.",
+    "453"
+   ],
+   [
+    "Un verrou doit afficher le double de 37. Quel nombre ?",
+    "74"
+   ]
+  ]
+ },
+ {
+  "title": "Les masques du mensonge",
+  "questions": [
+   [
+    "Un seul énoncé est faux : A. Un triangle a trois côtés ; B. Une heure dure 60 min ; C. Un octogone a six côtés. Lequel ?",
+    "c"
+   ],
+   [
+    "A. 7×8 = 56 ; B. 9×6 = 56 ; C. 5×11 = 55. Lequel est faux ?",
+    "b"
+   ],
+   [
+    "A. Un kilomètre vaut 1000 mètres ; B. Une minute vaut 100 secondes ; C. Une douzaine vaut 12. Lequel est faux ?",
+    "b"
+   ],
+   [
+    "A. Un carré a quatre côtés ; B. Un cube a six faces ; C. Un litre vaut 100 ml. Lequel est faux ?",
+    "c"
+   ]
+  ]
+ },
+ {
+  "title": "Le prix de la confiance",
+  "type": "trust",
+  "questions": [
+   [
+    "Un passage étroit : choisissez COLLECTIF ou INDIVIDUEL."
+   ],
+   [
+    "Une porte s'ouvre : choisissez COLLECTIF ou INDIVIDUEL."
+   ],
+   [
+    "Une énigme partagée : choisissez COLLECTIF ou INDIVIDUEL."
+   ],
+   [
+    "Le dernier sceau : choisissez COLLECTIF ou INDIVIDUEL."
+   ]
+  ]
+ },
+ {
+  "title": "La mémoire du manoir",
+  "type": "memory",
+  "study": "Dans l’ordre : 1. clé argentée ; 2. lune bleue ; 3. verre vert ; 4. plume noire ; 5. rose rouge ; 6. livre doré ; 7. bougie blanche ; 8. masque violet.",
+  "questions": [
+   [
+    "Quel objet occupe la quatrième position ?",
+    "plume",
+    [
+     "plume noire"
+    ]
+   ],
+   [
+    "Quelle est la couleur du verre ?",
+    "vert",
+    [
+     "verte"
+    ]
+   ],
+   [
+    "Quel objet arrive juste après la rose ?",
+    "livre",
+    [
+     "livre doré"
+    ]
+   ],
+   [
+    "Quelle est la couleur du masque ?",
+    "violet",
+    [
+     "violette"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Les portraits anonymes",
+  "questions": [
+   [
+    "Alice porte rouge, Boris vert, Célia bleu. Le portrait bleu représente qui ?",
+    "celia"
+   ],
+   [
+    "Dorian occupe la chambre Nord, Emma Sud, Farid Est. Le portrait du Sud appartient à qui ?",
+    "emma"
+   ],
+   [
+    "Gaël tient une clef, Hana une montre, Inès un livre. Qui tient la montre ?",
+    "hana"
+   ],
+   [
+    "Jules est plus grand que Kim ; Kim plus grand que Léa. Qui est le plus petit ?",
+    "lea"
+   ]
+  ]
+ },
+ {
+  "title": "Le labyrinthe",
+  "questions": [
+   [
+    "A mène à B ou C. B est bloqué ; C mène à E, E à F (sortie). Quel chemin de lettres ?",
+    "acef"
+   ],
+   [
+    "G mène à H ou I. H mène à J (impasse) ; I mène à K (sortie). Quel chemin ?",
+    "gik"
+   ],
+   [
+    "M mène à N ou O. N mène à P, puis Q (sortie) ; O est bloqué. Quel chemin ?",
+    "mnpq"
+   ],
+   [
+    "R mène à S ou T. S est bloqué ; T mène à U, puis V (sortie). Quel chemin ?",
+    "rtuv"
+   ]
+  ]
+ },
+ {
+  "title": "Les reliques disparues",
+  "questions": [
+   [
+    "On me tourne pour ouvrir une serrure. Quel objet suis-je ?",
+    "cle",
+    [
+     "clé",
+     "clef"
+    ]
+   ],
+   [
+    "J'éclaire grâce à une flamme protégée dans une enveloppe que l'on peut porter. Quel objet ?",
+    "lanterne"
+   ],
+   [
+    "Je laisse une trace d'encre lorsque l'on écrit, jadis fabriquée à partir d'une plume d'oiseau. Quel objet ?",
+    "plume"
+   ],
+   [
+    "Je montre le temps qui passe grâce à deux récipients et du sable. Quel objet ?",
+    "sablier"
+   ]
+  ]
+ },
+ {
+  "title": "Le dilemme des alliés",
+  "type": "ally",
+  "rounds": 3
+ },
+ {
+  "title": "Les messages cryptés",
+  "questions": [
+   [
+    "Chaque lettre a été décalée de +1 : PNCSF. Déchiffrez.",
+    "ombre"
+   ],
+   [
+    "Chaque lettre a été décalée de +1 : NBOPJS. Déchiffrez.",
+    "manoir"
+   ],
+   [
+    "Chaque lettre a été décalée de +1 : DBTUFM. Déchiffrez.",
+    "castel"
+   ],
+   [
+    "Chaque lettre a été décalée de +1 : N B T R V F (sans espaces). Déchiffrez.",
+    "masque"
+   ]
+  ]
+ },
+ {
+  "title": "L’épreuve des sacrifices",
+  "type": "sacrifice",
+  "rounds": 3
+ },
+ {
+  "title": "La dernière serrure",
+  "questions": [
+   [
+    "Complétez : 2, 6, 12, 20, 30, ...",
+    "42"
+   ],
+   [
+    "Complétez : 1, 4, 9, 16, 25, ...",
+    "36"
+   ],
+   [
+    "Complétez : 100, 91, 82, 73, ...",
+    "64"
+   ],
+   [
+    "Complétez : 5, 10, 20, 40, ...",
+    "80"
+   ]
+  ]
+ },
+ {
+  "title": "Le code des miroirs",
+  "questions": [
+   [
+    "Inversez NEIDRAG.",
+    "gardien"
+   ],
+   [
+    "Inversez ERBMO.",
+    "ombre"
+   ],
+   [
+    "Inversez ERREIP.",
+    "pierre"
+   ],
+   [
+    "Inversez RIONAM.",
+    "manoir"
+   ]
+  ]
+ },
+ {
+  "title": "Les trois chandelles",
+  "questions": [
+   [
+    "Trois chandelles brûlent. Vous en éteignez deux. Combien restent allumées ?",
+    "1"
+   ],
+   [
+    "Un plateau porte 8 bougies. 3 sont retirées. Combien restent sur le plateau ?",
+    "5"
+   ],
+   [
+    "Vous allumez 4 bougies et en ajoutez 3 allumées. 2 s'éteignent. Combien brûlent ?",
+    "5"
+   ],
+   [
+    "Une bougie neuve brûle 60 min. Elle brûle 23 min. Combien de minutes restantes ?",
+    "37"
+   ]
+  ]
+ },
+ {
+  "title": "L’horloge interdite",
+  "questions": [
+   [
+    "Il est 21h15. Dans 2 h 50, quelle heure en HH:MM ?",
+    "00:05",
+    [
+     "0:05",
+     "00h05",
+     "0h05"
+    ]
+   ],
+   [
+    "Il est 13h40. Il y a 1 h 15, quelle heure ?",
+    "12:25",
+    [
+     "12h25"
+    ]
+   ],
+   [
+    "Il est 23h50. Quinze minutes plus tard ?",
+    "00:05",
+    [
+     "0:05",
+     "00h05",
+     "0h05"
+    ]
+   ],
+   [
+    "Il est 06h30. Dans 7 h 45 ?",
+    "14:15",
+    [
+     "14h15"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Le portrait sans visage",
+  "questions": [
+   [
+    "Trois suspects fictifs : Ada a une cape bleue et un gant ; Basile une cape rouge et une clé ; Clara une cape verte et un livre. La cape rouge est à qui ?",
+    "basile"
+   ],
+   [
+    "Le coffre est ouvert uniquement par celui qui a la clé. Parmi Ada, Basile, Clara, qui peut ouvrir ?",
+    "basile"
+   ],
+   [
+    "La personne au livre doit aller à la bibliothèque. Qui est-ce ?",
+    "clara"
+   ],
+   [
+    "La personne au gant porte un masque argenté. Le portrait masqué est celui de qui ?",
+    "ada"
+   ]
+  ]
+ }
 ];
+
+const challenges=rawChallenges.map(x=>{
+ const c={type:'quiz',...x};
+ if(c.type==='ally')return {...c,prompt:'Trois choix secrets : l’Alliance, la Confiance et le Serment. Pour chaque sceau, choisis un autre joueur actif. Deux choix mutuels sur trois t’accordent un bouclier. Tu peux modifier tes trois choix jusqu’aux résultats.'};
+ if(c.type==='sacrifice')return {...c,prompt:'Trois sceaux de protection à confier à d’autres joueurs : Courage, Loyauté, Espoir. Choisis un bénéficiaire pour chaque sceau. Tout joueur recevant au moins deux sceaux gagne un bouclier. Les nominations sont privées.'};
+ let instruction=c.type==='trust'?'Pour chaque choix, réponds COLLECTIF ou INDIVIDUEL. Si au moins la moitié des joueurs actifs choisit COLLECTIF, les choix collectifs gagnent ce tour ; sinon les choix individuels gagnent. Trois tours gagnés = un bouclier.':c.type==='memory'?'Clique une fois sur « Observer » pour mémoriser les objets. Tu peux répondre après 25 secondes. Trois bonnes réponses sur quatre = un bouclier.':'Trois bonnes réponses sur quatre = un bouclier. Réponds dans le formulaire privé avant les résultats.';
+ return {...c,required:3,prompt:instruction+'\n\n'+c.questions.map((q,i)=>(i+1)+'. '+q[0]).join('\n')};
+});
 const normalize=x=>String(x??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'').trim();
-function winners(c,answers,active){
- const a=Object.entries(answers).filter(([id])=>active.includes(id));
- if(c.type==='manual')return [];
- if(c.type==='trust'){const collective=a.filter(([,v])=>normalize(v)==='collectif');return (collective.length>=Math.ceil(active.length/2)?collective:a.filter(([,v])=>normalize(v)==='individuel')).map(([id])=>id);}
- if(c.type==='ally')return a.filter(([id,v])=>v!==id&&answers[v]===id&&active.includes(v)).map(([id])=>id);
- if(c.type==='sacrifice')return [...new Set(a.filter(([id,v])=>id!==v&&active.includes(v)).map(([,v])=>v))];
- return a.filter(([,v])=>[c.answer,...(c.alternatives??[])].map(normalize).includes(normalize(v))).map(([id])=>id);
+function parseAnswers(c,input){
+ const vals=Array.isArray(input)?input.map(String):String(input??'').split(/[;\n]+/).map(x=>x.replace(/^\s*\d{1,2}[).:\-]\s+/,'').trim());
+ if(vals.length!==c.questions.length||vals.some(v=>!v.trim()))throw Error('Réponds aux '+c.questions.length+' questions, séparées par un point-virgule ou sur '+c.questions.length+' lignes.');
+ if(c.type==='trust'&&vals.some(v=>!['collectif','individuel'].includes(normalize(v))))throw Error('Les choix doivent être COLLECTIF ou INDIVIDUEL.');
+ return vals;
 }
-module.exports={missions,challenges,winners};
+function evaluate(c,answers,active){
+ const scores=Object.fromEntries(active.map(id=>[id,{score:0,total:c.rounds||c.questions?.length||1,success:false}]));
+ const valid=Object.keys(answers).filter(id=>active.includes(id));
+ const complete=id=>Array.isArray(answers[id])&&answers[id].length===(c.rounds||c.questions?.length)&&answers[id].every(x=>x!==null&&x!==undefined&&String(x).trim());
+ if(c.type==='trust'){
+  for(let n=0;n<c.questions.length;n++){
+   const collect=valid.filter(id=>complete(id)&&normalize(answers[id][n])==='collectif');
+   const target=collect.length>=Math.ceil(active.length/2)?'collectif':'individuel';
+   for(const id of valid)if(complete(id)&&normalize(answers[id][n])===target)scores[id].score++;
+  }
+ }else if(c.type==='ally'){
+  for(const id of valid)if(complete(id))for(let n=0;n<c.rounds;n++){const v=answers[id][n];if(v!==id&&active.includes(v)&&complete(v)&&answers[v][n]===id)scores[id].score++;}
+ }else if(c.type==='sacrifice'){
+  for(const id of valid)if(complete(id))for(let n=0;n<c.rounds;n++){const v=answers[id][n];if(v!==id&&active.includes(v))scores[v].score++;}
+  for(const id of active)scores[id].total=null;
+ }else{
+  for(const id of valid){let vals;try{vals=parseAnswers(c,answers[id]);}catch{continue;}for(let n=0;n<c.questions.length;n++){const q=c.questions[n];if([q[1],...(q[2]||[])].map(normalize).includes(normalize(vals[n])))scores[id].score++;}}
+ }
+ for(const id of active)scores[id].success=scores[id].score>=(c.type==='ally'||c.type==='sacrifice'?2:c.required||3);
+ return scores;
+}
+const winners=(c,answers,active)=>Object.entries(evaluate(c,answers,active)).filter(([,v])=>v.success).map(([id])=>id);
+module.exports={missions,challenges,winners,evaluate,parseAnswers};

@@ -1,6 +1,6 @@
 {
   "name": "esty-events-les-droles-de-champions",
-  "version": "7.0.0",
+  "version": "7.2.0",
   "private": true,
   "description": "La Maîtresse du Jeu — Champions, Drôles de Légendes et Le Pacte des Ombres",
   "main": "bot.js",

@@ -1,6 +1,6 @@
 'use strict';
 const {SlashCommandBuilder,ChannelType,MessageFlags,ActionRowBuilder,ButtonBuilder,ButtonStyle,UserSelectMenuBuilder,ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,PermissionFlagsBits}=require('discord.js');
-const C=require('./pacte-core'), {missions,challenges,winners}=require('./pacte-bank');
+const C=require('./pacte-core'), {missions,challenges,evaluate,parseAnswers}=require('./pacte-bank');
 const {fail,ids,active,shadows,guardians,current,CAMP,record,paris}=C;
 const no={allowedMentions:{parse:[]}}, E=MessageFlags.Ephemeral, tag=id=>'<@'+id+'>', role=id=>'<@&'+id+'>';
 let pool,client,guild,owner,timer,ticking=false;
@@ -14,12 +14,12 @@ const campOpt=(s,req=true)=>choice(s,'camp','Camp',[['Ombres','ombre'],['Gardien
 const powerOpt=(s,req=false)=>choice(s,'pouvoir','Récompense',[['Bouclier nocturne','bouclier'],['Indice privé','indice'],['Relique : protection de mission','relique']],req);
 const sub=(builder,n,d,fn)=>builder.addSubcommand(s=>{s.setName(n).setDescription(d);return fn?fn(s):s;});
 const group=(name,desc,fn)=>cmd.addSubcommandGroup(g=>{g.setName(name).setDescription(desc);fn(g);return g;});
-sub(cmd,'creer','Esty : préparer les salons et la nouvelle saison');
-sub(cmd,'inscriptions','Esty : publier le casting avec boutons',s=>s.addChannelOption(o=>o.setName('salon').setDescription('Salon pour publier l’annonce (sinon salon créé)').addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)));
-sub(cmd,'inscrire','Rejoindre librement la saison');sub(cmd,'retirer','Quitter les inscriptions');sub(cmd,'profil','Consulter ton camp, ta mission et tes avantages');sub(cmd,'joueurs','Liste des inscrits / joueurs actifs');sub(cmd,'statut','Esty : tableau complet et confidentiel');
-sub(cmd,'pause','Esty : suspendre toutes les actions');sub(cmd,'reprise','Esty : reprendre le jeu');
-sub(cmd,'finale','Esty : clôturer et attribuer les rôles',s=>campOpt(yes(s,'confirmer','Confirme la clôture définitive',true),false));
-group('casting','Esty : préparer et valider les rôles',g=>{
+sub(cmd,'creer','Production : préparer les salons et la nouvelle saison');
+sub(cmd,'inscriptions','Production : publier le casting avec boutons',s=>s.addChannelOption(o=>o.setName('salon').setDescription('Salon pour publier l’annonce (sinon salon créé)').addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)));
+sub(cmd,'inscrire','Rejoindre librement la saison');sub(cmd,'retirer','Quitter les inscriptions');sub(cmd,'profil','Consulter ton camp, ta mission et tes avantages');sub(cmd,'joueurs','Liste des inscrits / joueurs actifs');sub(cmd,'statut','Production : tableau complet et confidentiel');
+sub(cmd,'pause','Production : suspendre toutes les actions');sub(cmd,'reprise','Production : reprendre le jeu');
+sub(cmd,'finale','Production : clôturer et attribuer les rôles',s=>campOpt(yes(s,'confirmer','Confirme la clôture définitive',true),false));
+group('casting','Production : préparer et valider les rôles',g=>{
  sub(g,'preparer','Fermer les inscriptions et proposer les camps',s=>int(s,'ombres','Nombre d’Ombres (défaut 25 %)'));
  sub(g,'voir','Afficher les deux camps privés');
  sub(g,'modifier','Modifier le camp proposé avant distribution',s=>campOpt(user(s)));
@@ -27,7 +27,7 @@ group('casting','Esty : préparer et valider les rôles',g=>{
  sub(g,'valider','Confirmer le casting et envoyer les rôles',s=>text(yes(s,'confirmer','Confirme les rôles',true),'date','Premier jour YYYY-MM-DD (défaut demain)',false,10));
  sub(g,'renvoyer','Renvoyer le rôle d’un joueur en MP',s=>user(s));
 });
-group('jour','Esty : déclencher manuellement chaque étape',g=>{
+group('jour','Production : déclencher manuellement chaque étape',g=>{
  sub(g,'reveil','Publier les événements de la nuit et ouvrir le jour');
  sub(g,'epreuve','Publier l’épreuve et envoyer les missions',s=>int(s,'numero','Épreuve spécifique (facultatif)',false,1,challenges.length));
  sub(g,'resultats','Verrouiller les réponses, corriger et annoncer les avantages');
@@ -39,25 +39,25 @@ group('jour','Esty : déclencher manuellement chaque étape',g=>{
 group('nuit','Choix et résolution nocturne',g=>{
  sub(g,'choisir','Ombres : voter en privé pour une cible',s=>user(s,'cible','Gardien actif'));
  sub(g,'salon','Ombres : transmettre un message privé aux autres Ombres',s=>text(s,'message','Message de stratégie dans le jeu',true,800));
- sub(g,'cloturer','Esty : résoudre la nuit en privé',s=>user(s,'arbitrage','Cible si arbitrage exceptionnel',false));
- sub(g,'repos','Esty : fermer la nuit sans victime ni recrutement');
+ sub(g,'cloturer','Production : résoudre la nuit en privé',s=>user(s,'arbitrage','Cible si arbitrage exceptionnel',false));
+ sub(g,'repos','Production : fermer la nuit sans victime ni recrutement');
  sub(g,'recrutement','Invité : accepter ou décliner le pacte',s=>yes(s,'accepter','Accepter de devenir une Ombre',true));
 });
 group('jouer','Actions privées des joueurs',g=>{
  sub(g,'voter','Voter au Conseil de façon anonyme',s=>user(s,'suspect','Joueur à bannir'));
  sub(g,'repondre','Répondre à l’épreuve du jour',s=>text(s,'reponse','Réponse ou choix demandé',true,1000));
- sub(g,'allie','Choisir un joueur pour une épreuve d’alliance',s=>user(s,'membre','Joueur actif'));
+ sub(g,'allie','Choisir un joueur pour l’un des trois sceaux',s=>int(user(s,'membre','Joueur actif'),'tour','Sceau numéro 1, 2 ou 3 (sinon premier libre)',false,1,3));
  sub(g,'mission','Consulter ta mission secrète');
- sub(g,'preuve','Transmettre ta preuve pour validation',s=>text(s,'preuve','Lien Discord, description ou preuve',true,1200).addAttachmentOption(o=>o.setName('capture').setDescription('Capture facultative')));
  sub(g,'relique','Échanger une relique contre un bouclier nocturne');
 });
-group('gestion','Esty : configuration, aperçu et arbitrages',g=>{
+group('gestion','Production : configuration, aperçu et arbitrages',g=>{
  sub(g,'recompense','Choisir le rôle Discord du camp gagnant',s=>campOpt(s).addRoleOption(o=>o.setName('role').setDescription('Rôle existant').setRequired(true)));
  sub(g,'role-creer','Créer et configurer un rôle de récompense',s=>text(campOpt(s),'nom','Nom à donner au rôle',true,80));
  sub(g,'staff','Définir le rôle staff pour les missions',s=>s.addRoleOption(o=>o.setName('role').setDescription('Rôle Staff').setRequired(true)));
  sub(g,'missions','Nombre de missions secrètes par jour',s=>int(s,'nombre','Nombre de joueurs sélectionnés',true,1,1000));
+ sub(g,'suivi-missions','Renvoyer le récapitulatif privé avec boutons de validation',s=>int(s,'jour','Jour concerné (facultatif)'));
  sub(g,'preuve','Valider ou refuser une mission',s=>int(powerOpt(yes(user(s),'reussie','Mission réussie ?',true)),'jour','Jour de la mission (facultatif)'));
- sub(g,'noter','Attribuer / retirer une réussite à l’épreuve',s=>yes(user(s),'reussie','Réponse réussie ?',true));
+ sub(g,'noter','Arbitrage exceptionnel : attribuer / retirer une réussite',s=>yes(user(s),'reussie','Réponse réussie ?',true));
  sub(g,'avantage','Attribuer ou retirer un avantage',s=>yes(powerOpt(user(s),true),'retirer','Retirer au lieu d’attribuer'));
  sub(g,'indice','Envoyer un indice personnalisé en MP',s=>text(user(s),'texte','Indice à communiquer',true,800));
  sub(g,'apercu','Voir le casting, les réponses, missions, votes et décisions nocturnes');
@@ -68,6 +68,8 @@ group('gestion','Esty : configuration, aperçu et arbitrages',g=>{
  sub(g,'ombres-liste','Vérifier en privé les accès à la Chambre des Ombres');
  sub(g,'historique','Afficher les derniers arbitrages et événements');
  sub(g,'reparer','Recréer ce qui manque et resynchroniser les accès');
+ sub(g,'reglement','Mettre à jour le règlement public sans recréer les salons');
+ sub(g,'annonce','Remplacer une annonce d’inscriptions existante',s=>s.addChannelOption(o=>o.setName('salon').setDescription('Salon de l’annonce à remplacer').addChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement)));
  sub(g,'date','Modifier la date du jour (planning)',s=>text(s,'date','Date YYYY-MM-DD',true,10));
 });
 const commands=[cmd];
@@ -87,7 +89,7 @@ async function sendChannel(id,payload){const ch=await client.channels.fetch(id);
 const channel=(s,key='annonces')=>s.config.channels?.[key];
 const pub=(s,title,desc,key='annonces',components=[])=>({type:'public',id:channel(s,key),payload:{embeds:[embed(title,desc)],components}});
 const msg=(id,payload)=>({type:'dm',id,payload});
-const info=(s,id)=>{let p=s.players[id];return '🕯️ **Ton rôle confidentiel : '+CAMP[p.camp]+'**\n'+(p.camp==='ombre'&&p.active?'Complices : '+ids(s).filter(u=>u!==id&&s.players[u].active&&s.players[u].camp==='ombre').map(tag).join(', ')+'\nEsty t’ajoutera manuellement à la Chambre des Ombres. /manoir nuit salon reste disponible comme relais privé.':p.active?'Identifie les Ombres. Tes votes et missions restent privés.':'Tu es Revenant : tu ne peux plus voter ni accéder aux nouveaux secrets.')+'\nEsty supervise toutes les informations et peut arbitrer la partie. /manoir profil si les MP sont fermés.';};
+const info=(s,id)=>{let p=s.players[id];return '🕯️ **Ton rôle confidentiel : '+CAMP[p.camp]+'**\n'+(!p.active?revenantNotice(s,id):p.camp==='ombre'?'Complices : '+ids(s).filter(u=>u!==id&&s.players[u].active&&s.players[u].camp==='ombre').map(tag).join(', ')+'\nTon accès à la Chambre des Ombres sera ouvert. /manoir nuit salon reste disponible comme relais privé.':'Identifie les Ombres. Tes votes et missions restent privés.')+'\n/manoir profil si les MP sont fermés.';};
 function shadowBase(guildId){
  const view=PermissionFlagsBits.ViewChannel,send=PermissionFlagsBits.SendMessages,history=PermissionFlagsBits.ReadMessageHistory;
  return [{id:guildId,type:0,deny:[view]},{id:client.user.id,type:1,allow:[view,send,history]},{id:owner,type:1,allow:[view,send,history]}];
@@ -145,29 +147,68 @@ async function setup(s){
 }
 async function memberRole(id,rid,add){const g=await client.guilds.fetch(guild);const m=await g.members.fetch(id);if(add&&!m.roles.cache.has(rid)){await m.roles.add(rid,'Pacte des Ombres');return true;}if(!add&&m.roles.cache.has(rid))await m.roles.remove(rid,'Pacte des Ombres');return false;}
 async function syncPlayer(s,id){const p=s.players[id],r=s.config.gameRoles;if(!r||!p)return;if(channel(s,'ombres')&&!C.canShadowAccess(s,id)&&id!==owner&&id!==client.user.id)await shadowAccess(s,id,false);await memberRole(id,r.invite,s.status!=='termine'&&p.active);await memberRole(id,r.revenant,s.status!=='termine'&&!p.active);}
-async function effects(s,es){const failed=[];for(const e of es||[]){try{if(e.type==='dm'){for(const piece of typeof e.payload==='string'?chunks(e.payload):[e.payload])await dm(e.id,piece);}else if(e.type==='public'){await sendChannel(e.id,e.payload);}else if(e.type==='sync')await syncPlayer(s,e.id);else if(e.type==='reward'){const added=await memberRole(e.id,e.role,true);if(added)await change(x=>{x.rewarded??=[];if(!x.rewarded.some(z=>z.id===e.id&&z.role===e.role))x.rewarded.push({id:e.id,role:e.role});return res('');});}else if(e.type==='remove'){await memberRole(e.id,e.role,false);await change(x=>{x.previous=(x.previous||[]).filter(z=>z.id!==e.id||z.role!==e.role);return res('');});}}catch(err){failed.push(e.type+' '+(e.id?tag(e.id):'')+' : '+String(err.message).slice(0,130));}}return failed;}
+async function effects(s,es){const failed=[];for(const e of es||[]){try{if(e.type==='dm'){for(const piece of typeof e.payload==='string'?chunks(e.payload):[e.payload])await dm(e.id,piece);}else if(e.type==='public'){await sendChannel(e.id,e.payload);}else if(e.type==='update'){const c=await client.channels.fetch(e.id,{force:true});fail(c?.guildId===guild&&c.messages,'Salon introuvable.');const messages=await c.messages.fetch({limit:50});const prev=messages.find(x=>x.author.id===client.user.id&&x.embeds.some(y=>y.title===e.title));if(prev)await prev.edit({...e.payload,...no});else await sendChannel(e.id,e.payload);}else if(e.type==='sync')await syncPlayer(s,e.id);else if(e.type==='reward'){const added=await memberRole(e.id,e.role,true);if(added)await change(x=>{x.rewarded??=[];if(!x.rewarded.some(z=>z.id===e.id&&z.role===e.role))x.rewarded.push({id:e.id,role:e.role});return res('');});}else if(e.type==='remove'){await memberRole(e.id,e.role,false);await change(x=>{x.previous=(x.previous||[]).filter(z=>z.id!==e.id||z.role!==e.role);return res('');});}}catch(err){failed.push(e.type+' '+(e.id?tag(e.id):'')+' : '+String(err.message).slice(0,130));}}return failed;}
 function casting(s){return Object.entries(s.draft).map(([id,c])=>tag(id)+' — '+CAMP[c]).join('\n')||'Aucun casting.';}
 function summary(s,detail=false){const r=current(s),p=ids(s).map(id=>tag(id)+' — '+(CAMP[s.players[id].camp]||'non attribué')+' '+(s.players[id].active?'actif':'revenant')+' · '+(s.players[id].inventory.join(', ')||'aucun avantage')).join('\n');let info='Saison '+s.season+' · '+s.status+'\n'+ids(s).length+' inscrits, '+active(s).length+' actifs\nJour '+s.day+' · '+(s.date||'à fixer')+' · étape '+(C.DAY_STEPS[s.step]||'fin de journée')+(s.paused?' · PAUSE':'')+'\n'+p;if(detail){info+='\n\n**Casting proposé**\n'+casting(s);if(r){info+='\n\n**Épreuve** '+(r.challenge?.title||'—')+'\n'+Object.entries(r.answers).map(([a,b])=>tag(a)+': '+b).join('\n')+'\n\n**Missions**\n'+Object.entries(r.missions).map(([a,m])=>tag(a)+' : '+m.text+' ['+m.status+'] '+(m.proof||'')).join('\n')+'\n\n**Votes confidentiels**\n'+Object.entries(r.vote?.ballots||{}).map(([a,b])=>tag(a)+' → '+tag(b)).join('\n')+'\n\n**Choix nocturnes**\n'+Object.entries(r.night?.ballots||{}).map(([a,b])=>tag(a)+' → '+tag(b)).join('\n')+'\nRecrutement : '+(r.night?.offer?tag(r.night.offer)+' '+r.night.offerStatus:'—');}}return info;}
-const rules='Bienvenue au manoir. Les Ombres conspirent secrètement, les Gardiens enquêtent. Chaque soir, vote anonyme ; une nuit sur deux, les Ombres peuvent agir. Rôle révélé à l’élimination. Les Revenants restent dans le jeu parallèle et peuvent gagner avec leur camp. Les missions sélectionnées font partie du jeu ; n’importe quel joueur peut se retirer sans sanction réelle. Pas d’attaques personnelles, de pression, de révélation de la vie privée, ni de véritables sanctions Discord pour accomplir une mission. Les décisions d’Esty sont celles de la maîtresse de cérémonie : elle voit les informations privées, valide les rôles et peut arbitrer. Les votes sont anonymes pour les membres, pas pour l’organisatrice. Aucun gain financier. Les récompenses sont des rôles jusqu’à la prochaine saison.';
-function announcement(s){return {embeds:[embed('🕯️ LE PACTE DES OMBRES — Inscriptions ouvertes','Une invitation a été déposée devant les portes du manoir…\n\nParmi vous, des Ombres dissimulent leurs intentions. Les Gardiens devront les démasquer avant que le pacte ne prenne le contrôle.\n\n🔪 Alliances, mensonges, missions secrètes, épreuves et votes anonymes.\n👻 Les éliminés deviennent Revenants et restent associés à leur camp.\n🏆 Un rôle exclusif sur le serveur attend le camp vainqueur.\n\nInscriptions libres, staff compris. Aucun maximum fixé ; départ à partir de '+s.config.minimum+' joueurs. Clôture manuelle par Esty.\n\nEn rejoignant, tu acceptes les règles du jeu, notamment l’accès d’Esty aux informations confidentielles. Clique pour t’inscrire !')],components:[row(btn(custom(s,'join'),'Je rejoins le manoir'),btn(custom(s,'leave'),'Me désinscrire',ButtonStyle.Secondary))]};}
+const rules="🏰 **Bienvenue au manoir…**\nUne mystérieuse invitation vous a conduits dans un manoir, où chaque invité semble dissimuler ses véritables intentions.\n\nParmi vous se cachent des individus ayant secrètement scellé un pacte. Leur objectif ? Manipuler, mentir et semer le doute pour prendre le contrôle du manoir.\n\nLes apparences sont trompeuses, les alliances fragiles et la confiance pourrait bien devenir votre plus grande faiblesse.\n\n**Saurez-vous reconnaître vos ennemis avant qu'il ne soit trop tard ?**\n\n🎭 **LES DEUX CAMPS**\n🌑 Les Ombres : elles connaissent leurs complices et doivent dissimuler leur véritable identité, manipuler les autres invités et éviter de se faire démasquer.\n🛡️ Les Gardiens : ils doivent enquêter, observer les comportements, former des alliances et identifier les Ombres qui se cachent parmi eux.\nChaque joueur recevra son rôle confidentiellement par message privé.\n\n🧩 **LES ÉPREUVES**\nChaque jour, une nouvelle épreuve vous sera proposée. Votre logique, votre mémoire, votre intuition et votre capacité à faire confiance aux autres seront mises à rude épreuve. Réussir une épreuve pourra vous permettre d'obtenir des avantages précieux pour la suite de l'aventure.\n\n🤫 **LES MISSIONS SECRÈTES**\nCertains joueurs recevront quotidiennement une mission confidentielle à accomplir. Ces missions pourront vous demander d'interagir avec les autres membres du serveur, de relever des défis ou de faire preuve de discrétion.\nUne mission attribuée ne pourra pas être échangée. Les modalités de validation seront précisées dans le message privé accompagnant votre mission.\nAttention… Un comportement inhabituel ne signifie pas forcément qu'un joueur appartient aux Ombres.\n\n⚖️ **LE CONSEIL DES SOUPÇONS**\nChaque soir, les joueurs pourront débattre, partager leurs soupçons et défendre leur innocence.\nUn vote anonyme vis-à-vis des autres joueurs permettra de désigner le joueur à bannir du manoir. En cas d'égalité, un second tour sera organisé. Si l'égalité persiste, aucun joueur ne sera banni.\nIl n'est pas obligatoire de voter et vous pouvez modifier votre choix jusqu'à la clôture du scrutin. Vous ne pouvez pas voter contre vous-même.\nLorsqu'un joueur sera éliminé, son véritable camp sera révélé.\n\n🌙 **LES NUITS DU MANOIR**\nUne nuit sur deux, les Ombres pourront agir secrètement. Au réveil, les invités découvriront les conséquences des événements survenus pendant la nuit.\nMais prenez garde : toutes les nuits ne se ressemblent pas. Des événements inattendus pourraient bouleverser vos certitudes.\n\n🔮 **LES POUVOIRS ET AVANTAGES**\nAu cours de votre aventure, vous pourrez obtenir différents pouvoirs, protections et indices. Certains vous permettront d'échapper à une élimination ou d'obtenir des informations précieuses.\nÀ vous de les utiliser intelligemment.\n\n🏆 **LES CONDITIONS DE VICTOIRE**\nLes Gardiens remportent l'aventure lorsqu'ils ont éliminé toutes les Ombres.\nLes Ombres remportent l'aventure lorsqu'elles deviennent aussi nombreuses ou plus nombreuses que les Gardiens encore en jeu.\nLe camp vainqueur remportera un rôle exclusif sur le serveur, conservé jusqu'à la prochaine saison.\n\n⚠️ **LES RÈGLES À RESPECTER**\nLes mensonges, les alliances, les manipulations et les trahisons font partie du jeu.\n• Les attaques personnelles et le harcèlement sont interdits.\n• Les conflits de la vie réelle doivent rester en dehors de l'animation.\n• Les informations confidentielles ne doivent pas être divulguées hors du cadre prévu.\n• Aucune mission ne justifie de mettre un membre mal à l'aise ou de provoquer une véritable sanction de modération.\n• Le respect des autres participants reste primordial. Le principal objectif est de s'amuser ensemble.\n\n🕯️ **Les portes du manoir s'apprêtent à s'ouvrir…**\n*Faites confiance à votre instinct, mais surtout, ne faites confiance à personne.*";
+function announcement(s){return {embeds:[embed('🕯️ LE PACTE DES OMBRES — Inscriptions ouvertes','Une invitation a été déposée devant les portes du manoir…\n\nParmi vous, des Ombres dissimulent leurs intentions. Les Gardiens devront les démasquer avant que le pacte ne prenne le contrôle.\n\n🔪 Alliances, mensonges, missions secrètes, épreuves et votes anonymes.\n🏆 Un rôle exclusif sur le serveur attend le camp vainqueur.\n\nInscriptions libres, staff compris. Aucun maximum fixé ; départ à partir de '+s.config.minimum+' joueurs.\n\nEn rejoignant, tu acceptes le règlement du manoir. Clique pour t’inscrire !')],components:[row(btn(custom(s,'join'),'Je rejoins le manoir'),btn(custom(s,'leave'),'Me désinscrire',ButtonStyle.Secondary))]};}
+function revenantNotice(s,id){return '👻 **Un secret t’attend…**\nTu as quitté la partie active, mais ton histoire au manoir n’est pas terminée. Tu rejoins les Revenants. Tu peux participer aux activités réservées à ce groupe et gagner le rôle final si ton camp remporte la partie. Tu ne peux plus voter ni transmettre de secrets aux joueurs actifs. Garde cette seconde partie de l’aventure confidentielle. Rendez-vous dans <#'+channel(s,'revenants')+'>.';}
+function eliminatedEffects(s,id){return [{type:'sync',id},msg(id,revenantNotice(s,id))];}
+function missionInstructions(m){return '🤫 **Ta mission secrète obligatoire**\n'+m.text+'\n\n⏳ Tu peux réaliser ta mission jusqu’à 22h00 (heure de Paris) aujourd’hui.\n📸 Envoie personnellement ta preuve en message privé à Esty ('+tag(owner)+') avant la fin du délai. À 20h00, tu recevras un rappel si ta mission reste à valider. Ne la publie pas dans les salons et ne dévoile pas ta mission. Aucune pression ni sanction réelle.';}
+const reviewId=(s,action,day,id)=>'pacte:'+s.season+':'+action+':'+day+':'+id;
+function missionReviewEffects(s,r){
+ const entries=Object.entries(r.missions),out=[];
+ for(let n=0;n<entries.length;n+=5){
+  const piece=entries.slice(n,n+5),body=piece.map(([id,m],j)=>'**Mission '+(n+j+1)+' · '+tag(id)+'**\n'+m.text+'\nÉtat : '+m.status).join('\n\n');
+  out.push(msg(owner,{embeds:[embed('🔒 Missions du jour '+r.day+' · confidentiel',body+'\n\nLes joueurs t’enverront leur preuve directement en MP avant 22h00 (Paris). Rappel à 20h00. Valide ou refuse après examen : tu peux traiter après 22h une preuve reçue à temps. Le bot ne peut pas lire tes échanges privés.')],components:piece.map(([id],j)=>row(btn(reviewId(s,'mission-ok',r.day,id),'Valider '+(n+j+1),ButtonStyle.Success),btn(reviewId(s,'mission-no',r.day,id),'Refuser '+(n+j+1),ButtonStyle.Danger)))}));
+ }
+ return out;
+}
+function missionDecision(s,i,target,day,success,power){
+ game(s);const m=C.validateMission(s,target,success,power||'bouclier',day);decision(s,i,'mission_validee',{joueur:target,jour:day,statut:m.status});
+ return res('Mission '+m.status+' · '+tag(target)+' (jour '+day+').',[msg(target,success?'✅ Mission validée ! Avantage reçu : '+(power||'bouclier'):'❌ Mission non validée. Aucun avantage.')]);
+}
 function dateValid(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d+'T12:00Z').toISOString().slice(0,10)===d;}
 function game(s){fail(s?.status==='jeu'&&!s.paused,'Le jeu n’est pas actif.');}
 function player(s,id){fail(s.players[id],'Tu ne participes pas à cette saison.');return s.players[id];}
-function answer(s,id,value){game(s);fail(player(s,id).active&&current(s).challenge&&s.step===2,'Épreuve fermée ou joueur éliminé.');const c=current(s).challenge;if(['ally','sacrifice'].includes(c.type))fail(active(s).includes(value)&&value!==id,'Choisis un autre joueur actif.');if(c.type==='trust')fail(['collectif','individuel'].includes(value.toLowerCase().trim()),'Réponds COLLECTIF ou INDIVIDUEL.');current(s).answers[id]=value;}
+function answer(s,id,value,tour){
+ game(s);fail(player(s,id).active&&current(s).challenge&&s.step===2,'Épreuve fermée ou joueur éliminé.');
+ const r=current(s),c=r.challenge;
+ if(['ally','sacrifice'].includes(c.type)){
+  fail(active(s).includes(value)&&value!==id,'Choisis un autre joueur actif.');
+  if(!c.rounds){r.answers[id]=value;return;}
+  const slots=Array.isArray(r.answers[id])?r.answers[id]:Array(c.rounds).fill(null);
+  const slot=tour!=null?tour-1:slots.indexOf(null)>=0?slots.indexOf(null):0;
+  fail(slot>=0&&slot<slots.length,'Sceau invalide.');slots[slot]=value;r.answers[id]=slots;return;
+ }
+ if(c.type==='memory'){fail(r.memorySeen?.[id]&&Date.now()-r.memorySeen[id]>=25000,'Observe d’abord les objets et attends 25 secondes.');}
+ // Legacy day started in an earlier version (the bank was a single question).
+ if(!c.questions){if(c.type==='trust')fail(['collectif','individuel'].includes(String(value).toLowerCase().trim()),'Réponds COLLECTIF ou INDIVIDUEL.');r.answers[id]=String(value);return;}
+ r.answers[id]=parseAnswers(c,value);
+}
+function legacyEvaluate(c,answers,eligible){
+ const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,'');
+ const a=Object.entries(answers).filter(([id])=>eligible.includes(id));let win=[];
+ if(c.type==='trust'){const collect=a.filter(([,v])=>norm(v)==='collectif');win=(collect.length>=Math.ceil(eligible.length/2)?collect:a.filter(([,v])=>norm(v)==='individuel')).map(([id])=>id);}
+ else if(c.type==='ally')win=a.filter(([id,v])=>id!==v&&eligible.includes(v)&&answers[v]===id).map(([id])=>id);
+ else if(c.type==='sacrifice')win=a.filter(([id,v])=>id!==v&&eligible.includes(v)).map(([,v])=>v);
+ else if(c.type!=='manual')win=a.filter(([,v])=>[c.answer,...(c.alternatives||[])].map(norm).includes(norm(v))).map(([id])=>id);
+ return Object.fromEntries(eligible.map(id=>[id,{score:win.includes(id)?1:0,total:1,success:win.includes(id)}]));
+}
 function pendingWinner(s){return C.win(s);}
-function publicElimination(s,id,camp,arbitrage=false){return pub(s,'⚖️ Le verdict',tag(id)+' quitte le manoir et rejoint les Revenants. Son camp était : **'+CAMP[camp]+'**.'+(arbitrage?'\nDécision arbitrée par la maîtresse de cérémonie.':''));}
-function reqOwner(i){fail(i.user.id===owner,'Commande réservée à Esty, la maîtresse de cérémonie.');}
+function publicElimination(s,id,camp,arbitrage=false){return pub(s,'⚖️ Le verdict',tag(id)+' quitte le manoir. Son camp était : **'+CAMP[camp]+'**.'+(arbitrage?'\nDécision arbitrée.':''));}
+function reqOwner(i){fail(i.user.id===owner,'Commande de gestion réservée à la production.');}
 const op={};
 function decision(s,i,name,details={}){record(s,name,i.user.id,details);}
 async function run(i,s,db){
  const id=i.user.id,o=i.options,g=o.getSubcommandGroup(false)||'',a=o.getSubcommand(),key=g?g+'/'+a:a;
  const uid=n=>o.getUser(n||'membre')?.id, str=n=>o.getString(n), bl=n=>o.getBoolean(n), num=n=>o.getInteger(n), rid=n=>o.getRole(n||'role')?.id;
- const ordinary=['inscrire','retirer','profil','joueurs','jouer/voter','jouer/repondre','jouer/allie','jouer/mission','jouer/preuve','jouer/relique','nuit/choisir','nuit/salon','nuit/recrutement'];if(!ordinary.includes(key))reqOwner(i);
+ const ordinary=['inscrire','retirer','profil','joueurs','jouer/voter','jouer/repondre','jouer/allie','jouer/mission','jouer/relique','nuit/choisir','nuit/salon','nuit/recrutement'];if(!ordinary.includes(key))reqOwner(i);
  if(key==='creer'){
   if(s?.status==='termine'){await db.query('INSERT INTO ldh_pacte_archive(guild_id,season,state) VALUES($1,$2,$3::jsonb) ON CONFLICT(guild_id,season) DO NOTHING',[guild,s.season,JSON.stringify(s)]);const previous=s.rewarded||[];await archiveShadow(s);const cfg=structuredClone(s.config);delete cfg.channels.ombres;s=C.fresh(cfg,previous);}
   else s??=C.fresh();
   fail(s.status==='configuration','Une saison est déjà ouverte. /manoir gestion reparer si besoin.');
-  await setup(s);return res('✅ Salons et rôles temporaires prêts. /manoir inscriptions pour publier l’annonce.',[pub(s,'📜 Règles du manoir',rules,'reglement')],s);
+  await setup(s);return res('✅ Salons et rôles temporaires prêts. /manoir inscriptions pour publier l’annonce.',[{type:'update',id:channel(s,'reglement'),title:'📜 Règles du manoir',payload:{embeds:[embed('📜 Règles du manoir',rules)]}}],s);
  }
  fail(s,'Lance /manoir creer d’abord.');
  if(key==='inscriptions'){
@@ -178,10 +219,10 @@ async function run(i,s,db){
   for(const z of s.previous||[])es.push({type:'remove',id:z.id,role:z.role});
   return res('✅ Annonce prête, inscriptions ouvertes. Les membres cliquent sur le bouton. Aucune clôture automatique.',es);
  }
- if(key==='inscrire'){C.signup(s,id,i.user.bot);return res('✅ Bienvenue au manoir ! Tu es inscrit(e).',[{type:'sync',id},msg(id,'🕯️ Inscription confirmée au Pacte des Ombres. Le casting sera validé par Esty avant le début.')]);}
+ if(key==='inscrire'){C.signup(s,id,i.user.bot);return res('✅ Bienvenue au manoir ! Tu es inscrit(e).',[{type:'sync',id},msg(id,'🕯️ Inscription confirmée au Pacte des Ombres. Ton rôle te sera communiqué au lancement.')]);}
  if(key==='retirer'){C.withdraw(s,id);return res('Tu es désinscrit(e).',s.config.gameRoles?.invite?[{type:'remove',id,role:s.config.gameRoles.invite}]:[]);}
- if(key==='joueurs')return res('**'+ids(s).length+' inscrits**\n'+ids(s).map(x=>(s.players[x].active?'🕯️ ':'👻 ')+tag(x)).join('\n'));
- if(key==='profil'){const p=player(s,id);return res('**Ton profil**\n'+(p.camp?info(s,id):'Rôle non distribué.')+'\nStatut : '+(p.active?'actif':'Revenant')+'\nAvantages : '+(p.inventory.join(', ')||'aucun')+'\nMission : '+(current(s)?.missions[id]?.text||'aucune aujourd’hui')+'\n'+(current(s)?.challenge&&s.step===2?'Épreuve : '+current(s).challenge.prompt:'')+(current(s)?.night?.offer===id&&current(s).night.offerStatus==='pending'?'\n🌑 Invitation à rejoindre les Ombres : /manoir nuit recrutement accepter:Oui ou Non.':''));}
+ if(key==='joueurs')return res('**'+ids(s).length+' inscrits**\n'+ids(s).map(x=>(s.players[x].active?'🕯️ ':'❌ ')+tag(x)).join('\n'));
+ if(key==='profil'){const p=player(s,id);return res('**Ton profil**\n'+(p.camp?info(s,id):'Rôle non distribué.')+'\nStatut : '+(p.active?'actif':'Revenant')+'\nAvantages : '+(p.inventory.join(', ')||'aucun')+'\nMission : '+(current(s)?.missions[id]?missionInstructions(current(s).missions[id]):'aucune aujourd’hui')+'\n'+(current(s)?.challenge&&s.step===2?'Épreuve : '+current(s).challenge.prompt:'')+(current(s)?.night?.offer===id&&current(s).night.offerStatus==='pending'?'\n🌑 Invitation à rejoindre les Ombres : /manoir nuit recrutement accepter:Oui ou Non.':''));}
  if(key==='statut'||key==='gestion/apercu')return res(summary(s,key==='gestion/apercu'));
  if(key==='gestion/historique')return res(s.log.slice(-60).map(x=>x.at+' '+x.action+' '+JSON.stringify(x)).join('\n')||'Aucun arbitrage.');
  if(key==='gestion/recompense'||key==='gestion/role-creer'){
@@ -190,7 +231,10 @@ async function run(i,s,db){
  }
  if(key==='gestion/ombre-acces'){const u=uid(),allow=bl('autorise')===true;await shadowAccess(s,u,allow);decision(s,i,'acces_chambre_ombres',{joueur:u,autorise:allow});return res(allow?'✅ '+tag(u)+' a accès à la Chambre des Ombres.':'🔒 Accès individuel retiré.');}
  if(key==='gestion/ombres-liste'){const c=await shadowsChannel(s);const entries=[...c.permissionOverwrites.cache.values()].filter(x=>x.type===1&&x.id!==owner&&x.id!==client.user.id&&x.allow.has(PermissionFlagsBits.ViewChannel));return res('🔒 Chambre des Ombres <#'+c.id+'> — accès individuels :\n'+(entries.map(x=>tag(x.id)+(C.canShadowAccess(s,x.id)?' ✅':' ⚠️ accès à retirer')).join('\n')||'Aucune Ombre ajoutée.')+'\nOmbres actives à ajouter : '+(shadows(s).filter(x=>x!==owner&&!entries.some(e=>e.id===x)).map(tag).join(', ')||'aucune')+'\nRappel : permission Administrateur Discord = accès potentiel malgré les restrictions.');}
+ if(key==='gestion/reglement'){return res('Règlement actualisé.',[{type:'update',id:channel(s,'reglement'),title:'📜 Règles du manoir',payload:{embeds:[embed('📜 Règles du manoir',rules)]}}]);}
+ if(key==='gestion/annonce'){fail(s.status==='inscriptions','Les inscriptions doivent déjà être ouvertes.');return res('Annonce d’inscription actualisée.',[{type:'update',id:o.getChannel('salon')?.id||channel(s),title:'🕯️ LE PACTE DES OMBRES — Inscriptions ouvertes',payload:announcement(s)}]);}
  if(key==='gestion/staff'){s.config.staff=rid();return res('✅ Rôle staff enregistré : '+role(s.config.staff)+'. Missions vocales à valider manuellement.');}
+ if(key==='gestion/suivi-missions'){const r=s.rounds.find(x=>x.day===(num('jour')??s.day));fail(r,'Aucun jour correspondant.');return res('Récapitulatif privé demandé.',missionReviewEffects(s,r));}
  if(key==='gestion/missions'){s.config.missions=num('nombre');return res('✅ '+s.config.missions+' missions différentes par jour.');}
  if(key==='gestion/reparer'){await setup(s);const es=(s.previous||[]).map(z=>({type:'remove',id:z.id,role:z.role}));if(['inscriptions','casting','jeu','termine'].includes(s.status))es.push(...ids(s).map(id=>({type:'sync',id})));if(s.status==='termine'&&s.config.rewards?.[s.winner])es.push(...ids(s).filter(id=>s.players[id].camp===s.winner).map(id=>({type:'reward',id,role:s.config.rewards[s.winner]})));return res('✅ Salons vérifiés, synchronisation des rôles.',es);}
  if(key==='gestion/retirer'){fail(['inscriptions','casting'].includes(s.status)&&s.players[uid()],'Inscrit introuvable ou casting déjà distribué.');delete s.players[uid()];delete s.draft[uid()];decision(s,i,'inscrit_retire',{joueur:uid()});return res('Inscrit retiré.',s.config.gameRoles?.invite?[{type:'remove',id:uid(),role:s.config.gameRoles.invite}]:[]);}
@@ -211,54 +255,65 @@ async function run(i,s,db){
  if(key==='finale'){
   fail(bl('confirmer')===true&&s.status==='jeu','Confirme la finale pendant une partie active.');const natural=pendingWinner(s),w=str('camp')||natural;fail(w&&CAMP[w],'Partie non terminée : continue le Conseil ou utilise un arbitrage de camp explicite.');const rr=s.config.rewards?.[w];fail(rr,'Configure un rôle de récompense avec /manoir gestion recompense ou role-creer avant la finale.');const gld=await client.guilds.fetch(guild),r=await gld.roles.fetch(rr);fail(r?.editable,'Rôle de récompense inaccessible au bot.');
   s.status='termine';s.winner=w;s.paused=false;decision(s,i,'finale',{camp:w,arbitrage:w!==natural});const winIds=ids(s).filter(id=>s.players[id].camp===w);
-  return res('🏆 Saison terminée. Attribution au camp '+CAMP[w]+'.',[pub(s,'🏆 Le dernier pacte','Les **'+CAMP[w]+'** remportent la saison ! Ils reçoivent le rôle '+role(rr)+' jusqu’à la prochaine saison. Les Revenants de ce camp sont également récompensés.\n\n'+(w!==natural?'Verdict arbitré par la maîtresse de cérémonie.':'Verdict selon les règles de victoire.')),...winIds.map(id=>({type:'reward',id,role:rr})),...ids(s).map(id=>({type:'sync',id})),...chunks(ids(s).map(id=>tag(id)+' — '+CAMP[s.players[id].camp]).join('\n')).map(x=>pub(s,'🎭 Les masques tombent',x))]);
+  return res('🏆 Saison terminée. Attribution au camp '+CAMP[w]+'.',[pub(s,'🏆 Le dernier pacte','Les **'+CAMP[w]+'** remportent la saison ! Ils reçoivent le rôle '+role(rr)+' jusqu’à la prochaine saison.\n\n'+(w!==natural?'Verdict arbitré.':'Verdict selon les règles de victoire.')),...winIds.map(id=>({type:'reward',id,role:rr})),...ids(s).map(id=>({type:'sync',id})),...chunks(ids(s).map(id=>tag(id)+' — '+CAMP[s.players[id].camp]).join('\n')).map(x=>pub(s,'🎭 Les masques tombent',x))]);
  }
  if(key==='jour/reveil'){
   game(s);
   if(s.step===6){fail(paris().date>s.date,'Le prochain réveil doit avoir lieu un autre jour.');const prev=current(s).night;fail(prev?.offerStatus!=='pending','Termine ou annule le recrutement avant le réveil.');C.nextDay(s,paris().date);}
   C.canStep(s,'reveil');fail(paris().date>=s.date,'Le premier jour est prévu le '+s.date+'.');
   const previous=s.rounds.at(-2)?.night;let news='Le manoir ouvre ses portes.';
-  if(previous?.outcome?.type==='elimination')news+='\n'+tag(previous.outcome.target)+' a disparu cette nuit. Son camp était **'+CAMP[previous.outcome.camp]+'**. Cette personne devient Revenant.';
+  if(previous?.outcome?.type==='elimination')news+='\n'+tag(previous.outcome.target)+' a disparu cette nuit. Son camp était **'+CAMP[previous.outcome.camp]+'**.';
   else if(previous?.recruited)news+='\nUn pacte secret a changé l’équilibre du manoir.';
   else if(previous)news+='\nAucun invité n’a disparu cette nuit.';
   if(C.holiday(s.date))news+='\n🎆 Nuit blanche du 31 décembre : pas de bannissement ni d’élimination nocturne.';
-  C.advance(s);return res('Réveil publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : /manoir jour epreuve.'),[pub(s,'☀️ Jour '+s.day+' — Réveil',news),...(previous?.outcome?.type==='elimination'?[{type:'sync',id:previous.outcome.target}]:[])]);
+  C.advance(s);return res('Réveil publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : /manoir jour epreuve.'),[pub(s,'☀️ Jour '+s.day+' — Réveil',news),...(previous?.outcome?.type==='elimination'?eliminatedEffects(s,previous.outcome.target):[])]);
  }
  if(key==='jour/epreuve'){
-  C.canStep(s,'epreuve');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');const r=current(s),index=(num('numero')??((s.day-1)%challenges.length+1))-1;r.challenge={...challenges[index],index};r.answers={};r.manual={};if(!C.holiday(s.date))C.assignMissions(s,missions);C.advance(s);
-  const c=r.challenge,components=['ally','sacrifice'].includes(c.type)?[choiceRow(s,'allie','Choisir un joueur actif')]:[row(btn(custom(s,'answer'),'Répondre en privé'))];
-  return res('Épreuve ouverte · '+Object.keys(r.missions).length+' missions confidentielles. /manoir gestion apercu pour les suivre.',[pub(s,'🧩 '+c.title,c.prompt+'\nRéponds avant les résultats. Les joueurs actifs gagnent une protection en réussite.','epreuves',components),...Object.entries(r.missions).map(([id,m])=>msg(id,'🤫 **Ta mission secrète obligatoire**\n'+m.text+'\n/manoir jouer preuve pour transmettre une preuve à Esty. Aucune pression ni sanction réelle.'))]);
+  C.canStep(s,'epreuve');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');const r=current(s),index=(num('numero')??((s.day-1)%challenges.length+1))-1;r.challenge={...challenges[index],index};r.answers={};r.manual={};r.memorySeen={};const local=paris();const missionWindowOpen=local.date<s.date||(local.date===s.date&&local.time<'22:00');if(!C.holiday(s.date)&&missionWindowOpen)C.assignMissions(s,missions);C.advance(s);
+  const c=r.challenge,components=['ally','sacrifice'].includes(c.type)?Array.from({length:c.rounds},(_,n)=>choiceRow(s,'allie'+(n+1),'Sceau '+(n+1)+' : choisir un joueur')):[row(...(c.type==='memory'?[btn(custom(s,'memory'),'Observer les objets',ButtonStyle.Secondary)]:[]),btn(custom(s,'answer'),'Répondre en privé'))];
+  return res('Épreuve ouverte · '+Object.keys(r.missions).length+' missions confidentielles. Les preuves sont attendues avant 22h00. Le récapitulatif privé t’est envoyé automatiquement.',[pub(s,'🧩 '+c.title,c.prompt+'\nRéponds avant les résultats. Les joueurs actifs gagnent une protection en réussite.','epreuves',components),...Object.entries(r.missions).map(([id,m])=>msg(id,missionInstructions(m))),...missionReviewEffects(s,r)]);
  }
- if(key==='jouer/repondre'||key==='jouer/allie'){answer(s,id,key.endsWith('allie')?uid():str('reponse'));return res('✅ Réponse privée enregistrée, modifiable tant que l’épreuve reste ouverte.');}
- if(key==='jouer/mission'){const m=current(s)?.missions[id];return res(m?m.text+'\nStatut : '+m.status:'Aucune mission secrète pour toi aujourd’hui.');}
- if(key==='jouer/preuve'){const attachment=o.getAttachment('capture');C.proof(s,id,str('preuve')+(attachment?'\n'+attachment.url:''));return res('✅ Preuve transmise en privé. Esty peut la consulter et la valider.',[msg(owner,'🤫 Preuve de '+tag(id)+' : '+current(s).missions[id].proof+'\n/manoir gestion preuve membre:… reussie:Oui|Non')]);}
- if(key==='gestion/preuve'){game(s);const m=C.validateMission(s,uid(),bl('reussie'),str('pouvoir')||'bouclier',num('jour')??s.day);decision(s,i,'mission_validee',{joueur:uid(),statut:m.status});return res('Mission '+m.status+'.',[msg(uid(),bl('reussie')?'✅ Mission validée ! Avantage reçu : '+(str('pouvoir')||'bouclier'):'❌ Mission non validée. Aucun avantage.')]);}
+ if(key==='jouer/repondre'||key==='jouer/allie'){answer(s,id,key.endsWith('allie')?uid():str('reponse'),num('tour'));return res('✅ Réponse privée enregistrée, modifiable tant que l’épreuve reste ouverte.');}
+ if(key==='jouer/mission'){const m=current(s)?.missions[id];return res(m?missionInstructions(m)+'\nStatut : '+m.status:'Aucune mission secrète pour toi aujourd’hui.');}
+ if(key==='gestion/preuve'){return missionDecision(s,i,uid(),num('jour')??s.day,bl('reussie'),str('pouvoir'));}
  if(key==='gestion/noter'){game(s);fail(s.step===2&&current(s).challenge,'Épreuve fermée.');fail(active(s).includes(uid()),'Joueur non actif.');current(s).manual[uid()]=bl('reussie');decision(s,i,'evaluation',{joueur:uid(),reussie:bl('reussie')});return res('✅ Évaluation privée enregistrée.');}
- if(key==='jour/resultats'){C.canStep(s,'resultats');const r=current(s),c=r.challenge;fail(c,'Pas d’épreuve.');const winSet=new Set(winners(c,r.answers,active(s)));for(const [id,b] of Object.entries(r.manual||{})){if(b)winSet.add(id);else winSet.delete(id);}const successful=[...winSet].filter(id=>active(s).includes(id));successful.forEach(id=>C.addPower(s,id,'bouclier'));r.winners=successful;C.advance(s);return res('Épreuve verrouillée. '+successful.length+' protections distribuées.',[pub(s,'🧩 Résultats — '+c.title, successful.length+' joueur(s) ont remporté une protection. Les récompenses sont privées.','epreuves'),...successful.map(id=>msg(id,'🛡️ Épreuve réussie : un bouclier nocturne a été ajouté à ton inventaire.'))]);}
- if(key==='jour/conseil'){C.canStep(s,'conseil');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');if(C.holiday(s.date)||current(s).events.includes('blanche')){C.advance(s);return res('Pas de vote aujourd’hui.',[pub(s,'🎆 Conseil suspendu','Une trêve protège les invités. Aucun bannissement ce soir.','conseil')]);}C.openVote(s);C.advance(s);return res('Conseil ouvert. Votes anonymes et modifiables.',[pub(s,'⚖️ Conseil des soupçons','Débattez puis votez en privé. Le vote est facultatif. Esty clôturera le Conseil, puis un second tour sera ouvert en cas d’égalité.','conseil',[choiceRow(s,'vote','Choisir un suspect')])]);}
+ if(key==='jour/resultats'){
+  C.canStep(s,'resultats');const r=current(s),c=r.challenge;fail(c,'Pas d’épreuve.');
+  const scores=c.questions||c.rounds?evaluate(c,r.answers,active(s)):legacyEvaluate(c,r.answers,active(s));
+  const winSet=new Set(Object.entries(scores).filter(([,v])=>v.success).map(([id])=>id));
+  for(const [id,b] of Object.entries(r.manual||{})){if(b)winSet.add(id);else winSet.delete(id);}
+  const successful=[...winSet].filter(id=>active(s).includes(id));successful.forEach(id=>C.addPower(s,id,'bouclier'));r.winners=successful;r.scores=scores;C.advance(s);
+  return res('Épreuve verrouillée. '+successful.length+' protections distribuées automatiquement. '+active(s).length+' scores calculés.',[pub(s,'🧩 Résultats — '+c.title, successful.length+' joueur(s) ont remporté une protection. Les résultats personnels restent privés.','epreuves'),...active(s).filter(id=>Object.hasOwn(r.answers,id)||successful.includes(id)).map(id=>msg(id,'🧩 **Ton résultat — '+c.title+'**\n'+(scores[id]?.total==null?'Sceaux reçus : '+(scores[id]?.score||0):'Score : '+(scores[id]?.score||0)+' / '+scores[id].total)+'\n'+(successful.includes(id)?'🛡️ Un bouclier nocturne a été ajouté à ton inventaire.':'Aucune protection gagnée cette fois.')))]);
+ }
+ if(key==='jour/conseil'){C.canStep(s,'conseil');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');if(C.holiday(s.date)||current(s).events.includes('blanche')){C.advance(s);return res('Pas de vote aujourd’hui.',[pub(s,'🎆 Conseil suspendu','Une trêve protège les invités. Aucun bannissement ce soir.','conseil')]);}C.openVote(s);C.advance(s);return res('Conseil ouvert. Votes anonymes et modifiables.',[pub(s,'⚖️ Conseil des soupçons','Débattez puis votez en privé. Le vote est facultatif. Le Conseil sera clôturé, puis un second tour sera ouvert en cas d’égalité.','conseil',[choiceRow(s,'vote','Choisir un suspect')])]);}
  if(key==='jouer/voter'){C.vote(s,id,uid('suspect'));return res('✅ Vote anonyme enregistré. Tu peux le modifier avant clôture.');}
- if(key==='jour/verdict'){C.canStep(s,'verdict');if(!current(s).vote?.open){fail(C.holiday(s.date)||current(s).events.includes('blanche'),'Aucun vote ouvert.');C.advance(s);return res('Trêve confirmée.');}const ov=uid('arbitrage'),v=C.closeVote(s,ov);if(ov)decision(s,i,'verdict_arbitre',{cible:ov,totaux:v.totals});if(v.runoff)return res('Égalité : second tour ouvert, utilise la même commande quand il est terminé.',[pub(s,'⚖️ Second tour','À égalité : '+v.leaders.map(tag).join(', ')+'\nVoter uniquement entre ces suspects.','conseil',[choiceRow(s,'vote','Voter au second tour')])]);C.advance(s);if(!v.target)return res('Aucun bannissement après clôture.',[pub(s,'⚖️ Verdict','Personne n’est banni (égalité persistante ou aucun vote).','conseil')]);const camp=C.eliminate(s,v.target,'conseil');return res('Verdict publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : la nuit.'),[publicElimination(s,v.target,camp,!!ov),{type:'sync',id:v.target}]);}
+ if(key==='jour/verdict'){C.canStep(s,'verdict');if(!current(s).vote?.open){fail(C.holiday(s.date)||current(s).events.includes('blanche'),'Aucun vote ouvert.');C.advance(s);return res('Trêve confirmée.');}const ov=uid('arbitrage'),v=C.closeVote(s,ov);if(ov)decision(s,i,'verdict_arbitre',{cible:ov,totaux:v.totals});if(v.runoff)return res('Égalité : second tour ouvert, utilise la même commande quand il est terminé.',[pub(s,'⚖️ Second tour','À égalité : '+v.leaders.map(tag).join(', ')+'\nVoter uniquement entre ces suspects.','conseil',[choiceRow(s,'vote','Voter au second tour')])]);C.advance(s);if(!v.target)return res('Aucun bannissement après clôture.',[pub(s,'⚖️ Verdict','Personne n’est banni (égalité persistante ou aucun vote).','conseil')]);const camp=C.eliminate(s,v.target,'conseil');return res('Verdict publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : la nuit.'),[publicElimination(s,v.target,camp,!!ov),...eliminatedEffects(s,v.target)]);}
  if(key==='jour/nuit'){C.canStep(s,'nuit');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');fail(!current(s).night,'La nuit est déjà ouverte.');const eligible=s.day%2===1&&!C.holiday(s.date)&&!current(s).events.includes('blanche');let mode=str('action')||(eligible?'elimination':'repos');if(!eligible)mode='repos';mode=C.openNight(s,mode);if(mode==='repos'){C.advance(s);return res('🌙 Nuit sans élimination. Prochain réveil demain.');}return res('🌑 Nuit '+mode+' ouverte. Les Ombres votent en privé. /manoir nuit cloturer à l’heure de ton choix.',shadows(s).map(id=>msg(id,'🌑 **Conseil secret des Ombres**\nAction : '+mode+'\nGardiens actifs : '+guardians(s).map(tag).join(', ')+'\n/manoir nuit choisir cible:@joueur ; /manoir nuit salon message:… pour échanger en privé.')));}
  if(key==='nuit/choisir'){C.nightVote(s,id,uid('cible'));return res('Vote nocturne privé enregistré.');}
- if(key==='nuit/salon'){game(s);fail(shadows(s).includes(id),'Seules les Ombres actives peuvent échanger.');decision(s,i,'message_ombres',{message:str('message')});return res('Message relayé aux Ombres actives et à Esty.',[...new Set([...shadows(s).filter(x=>x!==id),owner])].map(x=>msg(x,'🌑 '+tag(id)+' (chambre des Ombres) : '+str('message'))));}
+ if(key==='nuit/salon'){game(s);fail(shadows(s).includes(id),'Seules les Ombres actives peuvent échanger.');decision(s,i,'message_ombres',{message:str('message')});return res('Message privé relayé.',[...new Set([...shadows(s).filter(x=>x!==id),owner])].map(x=>msg(x,'🌑 '+tag(id)+' (chambre des Ombres) : '+str('message'))));}
  if(key==='nuit/cloturer'){C.canStep(s,'nuit');const ov=uid('arbitrage'),out=C.closeNight(s,ov);current(s).night.outcome=out;if(ov)decision(s,i,'nuit_arbitree',{cible:ov});C.advance(s);const es=[];if(out.type==='offre')es.push(msg(out.target,'🌑 Une invitation secrète t’est adressée. Rejoindre les Ombres ? /manoir nuit recrutement accepter:Oui ou Non.'));if(out.type==='protégé')es.push(msg(owner,'🛡️ La cible a utilisé automatiquement un bouclier. Personne ne disparaît.'));return res('Nuit résolue en privé : '+out.type+(out.target?' · '+tag(out.target):'')+'. Le verdict sera annoncé au réveil.',es);}
  if(key==='nuit/repos'){game(s);const n=current(s).night;if(n?.offerStatus==='pending'){n.offerStatus='expired';return res('Recrutement expiré sans changement de camp.');}C.canStep(s,'nuit');fail(!n||n.open,'Nuit déjà terminée.');current(s).night={mode:'repos',open:false,ballots:{},outcome:{type:'repos'}};C.advance(s);return res('Nuit close, sans victime.');}
  if(key==='nuit/recrutement'){game(s);const acc=C.recruitment(s,id,bl('accepter')===true);return res(acc?'Tu es désormais une Ombre.':'Pacte décliné.',acc?[...shadows(s).map(x=>msg(x,info(s,x))),msg(owner,tag(id)+' a rejoint les Ombres. Ajoute-le manuellement via /manoir gestion ombre-acces.')]:[msg(owner,tag(id)+' a refusé le recrutement.')]);}
  if(key==='jouer/relique'){game(s);const p=player(s,id);fail(p.active&&p.inventory.includes('relique'),'Pas de relique utilisable.');p.inventory.splice(p.inventory.indexOf('relique'),1);C.addPower(s,id,'bouclier');return res('Relique transformée en bouclier nocturne.');}
  if(key==='gestion/avantage'){game(s);const id=uid(),p=player(s,id),power=str('pouvoir');if(bl('retirer')){const n=p.inventory.indexOf(power);fail(n>=0,'Avantage introuvable.');p.inventory.splice(n,1);}else C.addPower(s,id,power);decision(s,i,'avantage_arbitre',{joueur:id,pouvoir:power,retirer:!!bl('retirer')});return res('✅ Inventaire ajusté.');}
  if(key==='gestion/indice'){game(s);const p=player(s,uid()),n=p.inventory.indexOf('indice');fail(n>=0,'Ce joueur ne détient pas de jeton indice.');p.inventory.splice(n,1);decision(s,i,'indice_envoye',{joueur:uid()});return res('Indice délivré.',[msg(uid(),'🔍 Indice du manoir : '+str('texte'))]);}
- if(key==='gestion/eliminer'){game(s);const u=uid(),p=player(s,u);if(bl('reintegrer')){fail(!p.active,'Joueur déjà actif.');p.active=true;delete p.eliminated;decision(s,i,'reintegration',{joueur:u});return res('Joueur réintégré.',[{type:'sync',id:u},pub(s,'⚖️ Décision de la maîtresse de cérémonie',tag(u)+' revient en jeu.')]);}const c=C.eliminate(s,u,'arbitrage');decision(s,i,'elimination_arbitree',{joueur:u});return res('Joueur banni.',[{type:'sync',id:u},publicElimination(s,u,c,true)]);}
+ if(key==='gestion/eliminer'){game(s);const u=uid(),p=player(s,u);if(bl('reintegrer')){fail(!p.active,'Joueur déjà actif.');p.active=true;delete p.eliminated;decision(s,i,'reintegration',{joueur:u});return res('Joueur réintégré.',[{type:'sync',id:u},pub(s,'⚖️ Décision du manoir',tag(u)+' revient en jeu.')]);}const c=C.eliminate(s,u,'arbitrage');decision(s,i,'elimination_arbitree',{joueur:u});return res('Joueur banni.',[publicElimination(s,u,c,true),...eliminatedEffects(s,u)]);}
  if(key==='gestion/camp'){game(s);const u=uid(),p=player(s,u);p.camp=str('camp');if(p.camp!=='ombre')s.shadowAccess=(s.shadowAccess||[]).filter(x=>x!==u);decision(s,i,'camp_arbitre',{joueur:u,camp:p.camp});return res('Camp modifié en privé. Si nouvelle Ombre, ajoute-la manuellement.',[{type:'sync',id:u},msg(u,info(s,u)),...shadows(s).filter(x=>x!==u).map(x=>msg(x,info(s,x)))]);}
- if(key==='jour/evenement'){game(s);const n=str('nom'),r=current(s);fail(!r.events.includes(n),'Événement déjà déclenché.');r.events.push(n);decision(s,i,'evenement',{nom:n});let body,es=[];if(n==='blanche'){fail(s.step<=3,'Déclenche la trêve avant le Conseil.');body='Trêve : ni bannissement, ni élimination cette nuit.';}if(n==='bal')body='Bal masqué : partagez des théories fictives dans la gazette, sans attaques personnelles.';if(n==='revolte')body='La révolte : proposez une décision collective dans le Grand Salon ; Esty tranchera.';if(n==='pardon'){for(const id of active(s))C.addPower(s,id,'bouclier');body='Chaque joueur actif reçoit un bouclier nocturne.';}if(n==='revenants'){const rev=ids(s).filter(id=>!s.players[id].active);for(const id of rev)es.push(msg(id,'👻 Mission des Revenants : proposez une énigme collective au manoir. Esty validera la participation.'));body='Les Revenants sont invités à créer une énigme dans leur salon.';}return res('Événement déclenché.',[pub(s,'✨ Événement du manoir',body),...es]);}
+ if(key==='jour/evenement'){game(s);const n=str('nom'),r=current(s);fail(!r.events.includes(n),'Événement déjà déclenché.');r.events.push(n);decision(s,i,'evenement',{nom:n});let body,es=[];if(n==='blanche'){fail(s.step<=3,'Déclenche la trêve avant le Conseil.');body='Trêve : ni bannissement, ni élimination cette nuit.';}if(n==='bal')body='Bal masqué : partagez des théories fictives dans la gazette, sans attaques personnelles.';if(n==='revolte')body='La révolte : proposez une décision collective dans le Grand Salon ; une décision sera annoncée.';if(n==='pardon'){for(const id of active(s))C.addPower(s,id,'bouclier');body='Chaque joueur actif reçoit un bouclier nocturne.';}if(n==='revenants'){const rev=ids(s).filter(id=>!s.players[id].active);for(const id of rev)es.push(msg(id,'👻 Mission des Revenants : proposez une énigme collective au manoir. Esty validera la participation.'));return res('Événement secret des Revenants déclenché.',es);}return res('Événement déclenché.',[pub(s,'✨ Événement du manoir',body),...es]);}
  throw Error('Commande inconnue.');
 }
 async function component(i,s){
- const [,season,action]=i.customId.split(':');fail(s&&s.season===season&&i.customId===custom(s,action),'Cette interaction appartient à une ancienne saison ou étape.');const id=i.user.id;
- if(action==='join'){fail(i.guildId===guild,'Inscription sur le serveur uniquement.');C.signup(s,id,i.user.bot);return res('✅ Tu as rejoint le manoir !',[{type:'sync',id},msg(id,'🕯️ Inscription enregistrée. Tu as accès au Grand Salon ; ton camp secret sera attribué après validation d’Esty.')]);}
+ const [,season,action,day,target]=i.customId.split(':');
+ if(['mission-ok','mission-no'].includes(action)){
+  reqOwner(i);fail(s&&s.season===season&&i.customId===reviewId(s,action,Number(day),target),'Validation obsolète.');return missionDecision(s,i,target,Number(day),action==='mission-ok','bouclier');
+ }
+ fail(s&&s.season===season&&i.customId===custom(s,action),'Cette interaction appartient à une ancienne saison ou étape.');const id=i.user.id;
+ if(action==='join'){fail(i.guildId===guild,'Inscription sur le serveur uniquement.');C.signup(s,id,i.user.bot);return res('✅ Tu as rejoint le manoir !',[{type:'sync',id},msg(id,'🕯️ Inscription enregistrée. Tu as accès au Grand Salon ; ton camp secret sera attribué lors du lancement du jeu.')]);}
  if(action==='leave'){C.withdraw(s,id);return res('Tu es désinscrit(e).',s.config.gameRoles?.invite?[{type:'remove',id,role:s.config.gameRoles.invite}]:[]);}
  if(action==='vote'){fail(i.isUserSelectMenu(),'Sélection invalide.');C.vote(s,id,i.values[0]);return res('✅ Vote anonyme enregistré.');}
- if(action==='allie'){fail(i.isUserSelectMenu(),'Sélection invalide.');answer(s,id,i.values[0]);return res('✅ Choix privé enregistré.');}
- if(action==='answer-submit'){fail(i.isModalSubmit(),'Formulaire invalide.');answer(s,id,i.fields.getTextInputValue('reponse'));return res('✅ Réponse privée enregistrée.');}
+ if(/^allie[1-3]$/.test(action)||action==='allie'){fail(i.isUserSelectMenu(),'Sélection invalide.');answer(s,id,i.values[0],Number(action.slice(-1))||undefined);return res('✅ Choix privé enregistré.');}
+ if(action==='memory'){game(s);fail(player(s,id).active&&s.step===2&&current(s).challenge?.type==='memory','Épreuve fermée.');const r=current(s);r.memorySeen??={};fail(!r.memorySeen[id],'Tu as déjà observé les objets. Passe au formulaire après 25 secondes.');r.memorySeen[id]=Date.now();return {...res('🕯️ **Observe pendant 25 secondes**\n'+r.challenge.study),memory:true};}
+ if(action==='answer-submit'){fail(i.isModalSubmit(),'Formulaire invalide.');const c=current(s).challenge;const vals=c.questions?c.questions.map((_,n)=>i.fields.getTextInputValue('rep'+n)):i.fields.getTextInputValue('reponse');answer(s,id,vals);return res('✅ Réponses privées enregistrées.');}
  throw Error('Interaction inconnue.');
 }
 async function handle(i){
@@ -267,18 +322,23 @@ async function handle(i){
   if(i.isButton?.()&&i.customId?.split(':')[2]==='answer'){
    const s=await read();fail(s&&i.customId===custom(s,'answer')&&s.status==='jeu'&&!s.paused&&s.step===2&&s.players[i.user.id]?.active,'Épreuve fermée ou joueur non actif.');
    const c=current(s).challenge;fail(!['ally','sacrifice'].includes(c.type),'Utilise le choix d’un allié.');
-   return i.showModal(new ModalBuilder().setCustomId(custom(s,'answer-submit')).setTitle('Réponse confidentielle').addComponents(row(new TextInputBuilder().setCustomId('reponse').setLabel('Ta réponse').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000))));
+   if(c.type==='memory')fail(current(s).memorySeen?.[i.user.id]&&Date.now()-current(s).memorySeen[i.user.id]>=25000,'Observe d’abord les objets puis attends 25 secondes.');
+   const modal=new ModalBuilder().setCustomId(custom(s,'answer-submit')).setTitle('Réponses confidentielles');
+   if(c.questions){for(let n=0;n<c.questions.length;n++){const field=new TextInputBuilder().setCustomId('rep'+n).setLabel('Réponse '+(n+1)).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(150);const prior=current(s).answers[i.user.id]?.[n];if(prior)field.setValue(String(prior).slice(0,150));modal.addComponents(row(field));}}
+   else modal.addComponents(row(new TextInputBuilder().setCustomId('reponse').setLabel('Ta réponse').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)));
+   return i.showModal(modal);
   }
   await i.deferReply(i.guildId?{flags:E}:{});
   const result=await change((s,db)=>i.isChatInputCommand()?run(i,s,db):component(i,s));
   const parts=chunks(result.message);await i.editReply({content:parts.shift(),...no});for(const part of parts)await i.followUp({content:part,...no,...(i.guildId?{flags:E}:{})});
+  if(result.memory){const t=setTimeout(()=>i.editReply({content:'⏳ Les objets ont disparu. Tu peux maintenant répondre aux questions via le bouton de l’épreuve.',...no}).catch(()=>{}),25000);t.unref?.();}
   const errors=await effects(result.state,result.effects);if(errors.length){const report='⚠️ Certaines actions Discord n’ont pas abouti. L’état du jeu est sauvegardé.\n'+errors.join('\n')+'\nRéessaie les MP via /manoir casting renvoyer, ou les accès via /manoir gestion reparer.';for(const p of chunks(report))await i.followUp({content:p,...no,...(i.guildId?{flags:E}:{})});}
  }catch(e){console.error('Pacte:',e.message);try{const p={content:'❌ '+String(e.message).slice(0,1700),...no};if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,...(i.guildId?{flags:E}:{})});}catch{}}
 }
 const reminders=[
  ['reveil','/manoir jour reveil','Annonce le retour des invités, la victime de la veille et le camp révélé. Si la nuit était blanche, aucune élimination. Vérifie le verdict éventuel avec /manoir statut.'],
- ['epreuve','/manoir jour epreuve','Publie l’épreuve du jour et envoie les missions secrètes à quelques joueurs. Suis les réponses, preuves et pouvoirs via /manoir gestion apercu.'],
- ['resultats','/manoir jour resultats','Avant la clôture, consulte /manoir gestion apercu, valide les preuves via /manoir gestion preuve et note les réponses manuelles avec /manoir gestion noter. La commande verrouille les réponses et distribue les boucliers aux gagnants.'],
+ ['epreuve','/manoir jour epreuve','Publie l’épreuve du jour et envoie les missions secrètes à quelques joueurs. Tu recevras en MP le récapitulatif des missions et leurs boutons de validation. Les joueurs t’envoient leurs preuves directement avant 22h00. Un rappel distinct sera envoyé à 20h00.'],
+ ['resultats','/manoir jour resultats','La commande verrouille les réponses, corrige automatiquement les quatre questions ou les trois sceaux et distribue les boucliers. Tu peux valider les preuves de mission reçues en MP séparément grâce aux boutons.'],
  ['conseil','/manoir jour conseil','Ouvre le Conseil et le bouton de vote anonyme. Les votes sont facultatifs. Si c’est le 31 décembre ou une nuit blanche annoncée, le Conseil sera suspendu.'],
  ['verdict','/manoir jour verdict','Clôture le vote. Si égalité, un second tour s’ouvre automatiquement : relance ensuite la même commande. Si l’égalité persiste, personne n’est banni. Le camp du banni est révélé.'],
  ['nuit','/manoir jour nuit','Une nuit sur deux, ouvre le vote confidentiel des Ombres. Choisis action:recrutement si tu souhaites autoriser le recrutement à la place. La nuit du 31 décembre reste sans élimination. Après les votes, /manoir nuit cloturer ; la victime est annoncée au réveil suivant.']
@@ -296,11 +356,33 @@ function reminderPlan(s,d=new Date()){
  const sent=s.reminders[key]||0;const now=d.getTime();if(sent&&now-sent<15*60000)return null;if(s.reminders[key+':relance'])return null;
  return {key:sent?key+':relance':key,command,time,description:description+extra,name,relance:!!sent};
 }
+function missionReminderPlan(s,d=new Date()){
+ if(!s||s.status!=='jeu'||s.paused)return null;
+ const p=paris(d),r=current(s),entries=Object.entries(r?.missions||{});
+ if(!r||r.date!==p.date||p.time<'20:00'||p.time>='22:00'||!entries.length)return null;
+ const base='missions20:'+r.date+':'+r.day,now=d.getTime(),sent=s.reminders||{};
+ const due=key=>!sent[key]&&(!sent[key+':try']||now-sent[key+':try']>=300000);
+ const pending=entries.filter(([,m])=>['assigned','submitted'].includes(m.status));
+ return {day:r.day,date:r.date,total:entries.length,pending,players:pending.filter(([id])=>s.players[id]?.active&&due(base+':joueur:'+id)).map(([id,m])=>({id,mission:m,key:base+':joueur:'+id})),ownerKey:due(base+':owner')?base+':owner':null};
+}
+async function sendMissionReminders(s,d=new Date()){
+ const plan=missionReminderPlan(s,d);if(!plan)return;
+ const jobs=plan.players.map(({id,mission,key})=>({id,key,payload:'⏰ **Rappel confidentiel — mission du jour '+plan.day+'**\n'+mission.text+'\n\nLa mission se termine à 22h00 (heure de Paris). Si ce n’est pas encore fait, envoie directement ta preuve en MP à Esty ('+tag(owner)+') avant cette heure. Si tu as déjà transmis ta preuve, ne la renvoie pas.'}));
+ if(plan.ownerKey){
+  const detail=plan.pending.map(([id,m])=>tag(id)+' — '+m.text+' ['+m.status+']').join('\n');
+  jobs.unshift({id:owner,key:plan.ownerKey,payload:'👑 **Rappel de 20h — missions confidentielles, jour '+plan.day+'**\n'+plan.pending.length+' mission(s) sur '+plan.total+' restent à valider. Heure limite d’envoi des preuves : 22h00 (Paris).\n\n'+(detail||'Toutes les missions ont déjà été traitées.')+'\n\nTu peux valider après 22h une preuve reçue avant cette heure. Le bot ne lit pas tes MP personnels : vérifie l’heure de réception de chaque preuve, puis utilise les boutons de validation ou /manoir gestion suivi-missions si nécessaire.'});
+ }
+ for(const job of jobs){
+  let success=false;
+  try{for(const piece of chunks(job.payload))await dm(job.id,piece);success=true;}catch(e){console.error('Pacte rappel mission:',String(e.message).slice(0,200));}
+  await change(x=>{if(x&&x.season===s.season){x.reminders??={};x.reminders[success?job.key:job.key+':try']=d.getTime();}return res('');});
+ }
+}
 async function tick(){
  if(ticking||!client?.isReady?.())return;ticking=true;
- try{const s=await read(),p=reminderPlan(s);if(!p)return;
+ try{const s=await read();try{await sendMissionReminders(s);}catch(e){console.error('Pacte rappels missions:',e.message);}const p=reminderPlan(s);if(!p)return;
   await dm(owner,{embeds:[embed((p.relance?'⏰ Relance — ':'👑 Esty, prochaine étape — ')+p.name,'Horaire prévu : **'+p.time+'** (Paris)\n\nCommande : `'+p.command+'`\n\n'+p.description+'\n\nJour '+s.day+' · '+active(s).length+' actifs · '+ids(s).filter(id=>!s.players[id].active).length+' Revenants.\nLe bot attend ta commande : rien n’est déclenché automatiquement.')]});
   await change(x=>{if(x&&x.season===s.season)x.reminders[p.key]=Date.now();return res('');});
  }finally{ticking=false;}
 }
-module.exports={commands,handles,init,handle,reminderPlan};
+module.exports={commands,handles,init,handle,reminderPlan,missionReminderPlan,sendMissionReminders};
