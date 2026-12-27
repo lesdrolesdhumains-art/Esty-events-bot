@@ -1,5 +1,7 @@
-# La Maîtresse du Jeu — V7.2 / Le Pacte des Ombres
-## Mise à jour ciblée pour V6.18, V7.0 ou V7.1 sur ecloudserv
+# La Maîtresse du Jeu — V7.3 / Le Pacte des Ombres
+## Mise à jour ciblée pour V6.18 ou V7.x sur ecloudserv
+
+V7.3 : correction de la création des salons lorsque Discord renvoie des entrées nulles dans sa liste. Les rôles et les salons existants sont retrouvés par leur nom et réutilisés ; relancer /manoir creer après le redémarrage, sans les supprimer. Les deux rôles techniques ne confèrent plus de permissions globales supplémentaires et les droits des salons du jeu sont conservés par des permissions individuelles.
 
 V7.2 : les missions sont ouvertes lors de l’épreuve du matin (prévue à 10h), la preuve doit être envoyée à Esty avant 22h00, et le bot envoie un rappel individuel à 20h aux joueurs dont la mission reste en attente, ainsi qu’un récapitulatif privé à Esty. Heure de Paris. Si le bot démarre entre 20h et 22h, il rattrape le rappel ; si les MP sont fermés, l’envoi ne peut pas être garanti. Le bot ne lit pas les MP personnels d’Esty : elle valide les preuves reçues à temps, même après 22h ; elle refuse celles reçues trop tard. Le délai ne concerne pas la commande de validation.
 
