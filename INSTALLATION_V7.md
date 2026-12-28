@@ -1,5 +1,15 @@
-# La Maîtresse du Jeu — V7.4 / Le Pacte des Ombres
+# La Maîtresse du Jeu — V7.5 / Le Pacte des Ombres
 ## Mise à jour ciblée pour V6.18 ou V7.x sur ecloudserv
+
+## V7.5 — pseudos lisibles même si Discord affiche « Utilisateur inconnu »
+
+Si V7.3 ou V7.4 est installée, remplace uniquement pacte.js et package.json sur GitHub puis redémarre le bot. **Ne recrée pas le jeu, ne refais pas le casting et ne redistribue pas les rôles.** Le correctif conserve les inscriptions, les camps, les permissions existantes et la date de départ.
+
+- /manoir casting voir fonctionne désormais aussi après validation des rôles : deux listes, Ombres et Gardiens, avec les pseudos écrits en toutes lettres. Les éliminés sont indiqués séparément dans cette réponse privée.
+- /manoir gestion ombres-liste montre toutes les Ombres actives, même si leur accès individuel n'a pas encore été donné. Il précise si elles doivent être ajoutées, si elles ont un accès individuel ou l'accès propriétaire.
+- /manoir joueurs, /manoir statut, /manoir gestion apercu et les commandes de casting affichent les pseudos du serveur directement au lieu des mentions. Si l'API ne trouve pas le membre, le compte Discord est recherché et l'identifiant affiché, avec une indication de présence non vérifiée ou d'absence confirmée.
+- Les noms sont résolus à la demande dans les réponses privées ; les identifiants enregistrés, les rôles, le déroulé et les messages publics restent inchangés. Aucun accès n'est accordé automatiquement.
+- Tous les tests locaux, y compris ceux de la Gazette et du scénario à 18 joueurs (5 Ombres), passent. Les appels au véritable serveur Discord restent à vérifier après installation.
 
 ## V7.4 — mise à jour Gazette, sans réinitialiser les inscriptions
 

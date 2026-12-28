@@ -21,7 +21,7 @@ sub(cmd,'pause','Production : suspendre toutes les actions');sub(cmd,'reprise','
 sub(cmd,'finale','Production : clôturer et attribuer les rôles',s=>campOpt(yes(s,'confirmer','Confirme la clôture définitive',true),false));
 group('casting','Production : préparer et valider les rôles',g=>{
  sub(g,'preparer','Fermer les inscriptions et proposer les camps',s=>int(s,'ombres','Nombre d’Ombres (défaut 25 %)'));
- sub(g,'voir','Afficher les deux camps privés');
+ sub(g,'voir','Afficher les deux camps privés avant ou après validation');
  sub(g,'modifier','Modifier le camp proposé avant distribution',s=>campOpt(user(s)));
  sub(g,'rouvrir','Rouvrir les inscriptions et annuler le brouillon');
  sub(g,'valider','Confirmer le casting et envoyer les rôles',s=>text(yes(s,'confirmer','Confirme les rôles',true),'date','Premier jour YYYY-MM-DD (défaut demain)',false,10));
@@ -185,7 +185,43 @@ async function setup(s){
 async function memberRole(id,rid,add){const g=await client.guilds.fetch(guild);const m=await g.members.fetch(id);if(add&&!m.roles.cache.has(rid)){await m.roles.add(rid,'Pacte des Ombres');return true;}if(!add&&m.roles.cache.has(rid))await m.roles.remove(rid,'Pacte des Ombres');return false;}
 async function syncPlayer(s,id){const p=s.players[id],r=s.config.gameRoles;if(!r||!p)return;if(channel(s,'ombres')&&!C.canShadowAccess(s,id)&&id!==owner&&id!==client.user.id)await shadowAccess(s,id,false);await memberRole(id,r.invite,s.status!=='termine'&&p.active);await memberRole(id,r.revenant,s.status!=='termine'&&!p.active);}
 async function effects(s,es){const failed=[];for(const e of es||[]){try{if(e.type==='dm'){for(const piece of typeof e.payload==='string'?chunks(e.payload):[e.payload])await dm(e.id,piece);}else if(e.type==='public'){await sendChannel(e.id,e.payload);}else if(e.type==='update'){const c=await client.channels.fetch(e.id,{force:true});fail(c?.guildId===guild&&c.messages,'Salon introuvable.');const messages=await c.messages.fetch({limit:50});const prev=safeFind(messages,x=>x.author?.id===client.user.id&&x.embeds?.some(y=>y?.title===e.title));if(prev)await prev.edit({...e.payload,...no});else await sendChannel(e.id,e.payload);}else if(e.type==='sync')await syncPlayer(s,e.id);else if(e.type==='reward'){const added=await memberRole(e.id,e.role,true);if(added)await change(x=>{x.rewarded??=[];if(!x.rewarded.some(z=>z.id===e.id&&z.role===e.role))x.rewarded.push({id:e.id,role:e.role});return res('');});}else if(e.type==='remove'){await memberRole(e.id,e.role,false);await change(x=>{x.previous=(x.previous||[]).filter(z=>z.id!==e.id||z.role!==e.role);return res('');});}}catch(err){failed.push(e.type+' '+(e.id?tag(e.id):'')+' : '+String(err.message).slice(0,130));}}return failed;}
-function casting(s){return Object.entries(s.draft).map(([id,c])=>tag(id)+' — '+CAMP[c]).join('\n')||'Aucun casting.';}
+function casting(s,live=false){
+ const assigned=live?Object.fromEntries(ids(s).map(id=>[id,s.players[id].camp])):s.draft;
+ const sections=['ombre','gardien'].map(c=>{
+  const players=Object.entries(assigned).filter(([id,camp])=>camp===c&&(!live||s.players[id]?.active)).map(([id])=>'• '+tag(id));
+  return '**'+(c==='ombre'?'🌑 ':'🛡️ ')+CAMP[c]+' ('+players.length+')**\n'+(players.join('\n')||'Aucun');
+ });
+ if(live){const out=ids(s).filter(id=>!s.players[id].active).map(id=>'• '+tag(id)+' — '+(CAMP[s.players[id].camp]||'non attribué'));if(out.length)sections.push('**👻 Éliminés ('+out.length+')**\n'+out.join('\n'));}
+ return sections.join('\n\n');
+}
+// Discord mobile may not resolve a mention even when the member exists.
+// Resolve names explicitly only in private lists; never alter public messages or stored IDs.
+function plainName(value){return String(value??'').replace(/[\r\n\u2028\u2029]/g,' ').replace(/[<>]/g,'').replace(/([\\`*_~|])/g,'\\$1').slice(0,120);}
+async function formatPrivateNames(content){
+ const pattern=/<@!?(\d{17,20})>/g,all=[...new Set([...content.matchAll(pattern)].map(x=>x[1]))];
+ if(!all.length)return content;
+ let g;try{g=await client.guilds.fetch(guild);}catch{}
+ const names=new Map();
+ // Small batches avoid hitting Discord's member endpoint too aggressively.
+ for(let i=0;i<all.length;i+=5)await Promise.all(all.slice(i,i+5).map(async id=>{
+  let member,user,absent=false;
+  try{if(g)member=await g.members.fetch({user:id,force:true,cache:false});}catch(e){absent=Number(e.code)===10007;}
+  if(member){
+   const display=plainName(member.displayName||member.user?.globalName||member.user?.username);
+   const username=plainName(member.user?.username);
+   if(display){names.set(id,'**'+display+'**'+(username&&username!==display?' (@'+username+')':''));return;}
+  }
+  try{user=await client.users.fetch(id,{force:true,cache:false});}catch{}
+  const display=plainName(user?.globalName||user?.username);
+  names.set(id,(display?'**'+display+'**':'Compte non retrouvé')+' ⚠️ '+(absent?'absent du serveur':'présence non vérifiée')+' (ID : '+id+')');
+ }));
+ return content.replace(pattern,(_,id)=>names.get(id)||('Compte non retrouvé (ID : '+id+')'));
+}
+function privateListCommand(i){
+ if(!i.isChatInputCommand?.())return false;
+ const a=i.options.getSubcommand(),g=i.options.getSubcommandGroup(false)||'';
+ return (!g&&['joueurs','statut'].includes(a))||(g==='casting'&&['preparer','voir','modifier','valider'].includes(a))||(g==='gestion'&&['apercu','ombres-liste'].includes(a));
+}
 function summary(s,detail=false){const r=current(s),p=ids(s).map(id=>tag(id)+' — '+(CAMP[s.players[id].camp]||'non attribué')+' '+(s.players[id].active?'actif':'revenant')+' · '+(s.players[id].inventory.join(', ')||'aucun avantage')).join('\n');let info='Saison '+s.season+' · '+s.status+'\n'+ids(s).length+' inscrits, '+active(s).length+' actifs\nJour '+s.day+' · '+(s.date||'à fixer')+' · étape '+(C.DAY_STEPS[s.step]||'fin de journée')+(s.paused?' · PAUSE':'')+'\n'+p;if(detail){info+='\n\n**Casting proposé**\n'+casting(s);if(r){info+='\n\n**Épreuve** '+(r.challenge?.title||'—')+'\n'+Object.entries(r.answers).map(([a,b])=>tag(a)+': '+b).join('\n')+'\n\n**Missions**\n'+Object.entries(r.missions).map(([a,m])=>tag(a)+' : '+m.text+' ['+m.status+'] '+(m.proof||'')).join('\n')+'\n\n**Votes confidentiels**\n'+Object.entries(r.vote?.ballots||{}).map(([a,b])=>tag(a)+' → '+tag(b)).join('\n')+'\n\n**Choix nocturnes**\n'+Object.entries(r.night?.ballots||{}).map(([a,b])=>tag(a)+' → '+tag(b)).join('\n')+'\nRecrutement : '+(r.night?.offer?tag(r.night.offer)+' '+r.night.offerStatus:'—');}}return info;}
 const rules="🏰 **Bienvenue au manoir…**\nUne mystérieuse invitation vous a conduits dans un manoir, où chaque invité semble dissimuler ses véritables intentions.\n\nParmi vous se cachent des individus ayant secrètement scellé un pacte. Leur objectif ? Manipuler, mentir et semer le doute pour prendre le contrôle du manoir.\n\nLes apparences sont trompeuses, les alliances fragiles et la confiance pourrait bien devenir votre plus grande faiblesse.\n\n**Saurez-vous reconnaître vos ennemis avant qu'il ne soit trop tard ?**\n\n🎭 **LES DEUX CAMPS**\n🌑 Les Ombres : elles connaissent leurs complices et doivent dissimuler leur véritable identité, manipuler les autres invités et éviter de se faire démasquer.\n🛡️ Les Gardiens : ils doivent enquêter, observer les comportements, former des alliances et identifier les Ombres qui se cachent parmi eux.\nChaque joueur recevra son rôle confidentiellement par message privé.\n\n🧩 **LES ÉPREUVES**\nChaque jour, une nouvelle épreuve vous sera proposée. Votre logique, votre mémoire, votre intuition et votre capacité à faire confiance aux autres seront mises à rude épreuve. Réussir une épreuve pourra vous permettre d'obtenir des avantages précieux pour la suite de l'aventure.\n\n🤫 **LES MISSIONS SECRÈTES**\nCertains joueurs recevront quotidiennement une mission confidentielle à accomplir. Ces missions pourront vous demander d'interagir avec les autres membres du serveur, de relever des défis ou de faire preuve de discrétion.\nUne mission attribuée ne pourra pas être échangée. Les modalités de validation seront précisées dans le message privé accompagnant votre mission.\nAttention… Un comportement inhabituel ne signifie pas forcément qu'un joueur appartient aux Ombres.\n\n⚖️ **LE CONSEIL DES SOUPÇONS**\nChaque soir, les joueurs pourront débattre, partager leurs soupçons et défendre leur innocence.\nUn vote anonyme vis-à-vis des autres joueurs permettra de désigner le joueur à bannir du manoir. En cas d'égalité, un second tour sera organisé. Si l'égalité persiste, aucun joueur ne sera banni.\nIl n'est pas obligatoire de voter et vous pouvez modifier votre choix jusqu'à la clôture du scrutin. Vous ne pouvez pas voter contre vous-même.\nLorsqu'un joueur sera éliminé, son véritable camp sera révélé.\n\n🌙 **LES NUITS DU MANOIR**\nUne nuit sur deux, les Ombres pourront agir secrètement. Au réveil, les invités découvriront les conséquences des événements survenus pendant la nuit.\nMais prenez garde : toutes les nuits ne se ressemblent pas. Des événements inattendus pourraient bouleverser vos certitudes.\n\n🔮 **LES POUVOIRS ET AVANTAGES**\nAu cours de votre aventure, vous pourrez obtenir différents pouvoirs, protections et indices. Certains vous permettront d'échapper à une élimination ou d'obtenir des informations précieuses.\nÀ vous de les utiliser intelligemment.\n\n🏆 **LES CONDITIONS DE VICTOIRE**\nLes Gardiens remportent l'aventure lorsqu'ils ont éliminé toutes les Ombres.\nLes Ombres remportent l'aventure lorsqu'elles deviennent aussi nombreuses ou plus nombreuses que les Gardiens encore en jeu.\nLe camp vainqueur remportera un rôle exclusif sur le serveur, conservé jusqu'à la prochaine saison.\n\n⚠️ **LES RÈGLES À RESPECTER**\nLes mensonges, les alliances, les manipulations et les trahisons font partie du jeu.\n• Les attaques personnelles et le harcèlement sont interdits.\n• Les conflits de la vie réelle doivent rester en dehors de l'animation.\n• Les informations confidentielles ne doivent pas être divulguées hors du cadre prévu.\n• Aucune mission ne justifie de mettre un membre mal à l'aise ou de provoquer une véritable sanction de modération.\n• Le respect des autres participants reste primordial. Le principal objectif est de s'amuser ensemble.\n\n🕯️ **Les portes du manoir s'apprêtent à s'ouvrir…**\n*Faites confiance à votre instinct, mais surtout, ne faites confiance à personne.*";
 function announcement(s){return {embeds:[embed('🕯️ LE PACTE DES OMBRES — Inscriptions ouvertes','Une invitation a été déposée devant les portes du manoir…\n\nParmi vous, des Ombres dissimulent leurs intentions. Les Gardiens devront les démasquer avant que le pacte ne prenne le contrôle.\n\n🔪 Alliances, mensonges, missions secrètes, épreuves et votes anonymes.\n🏆 Un rôle exclusif sur le serveur attend le camp vainqueur.\n\nInscriptions libres, staff compris. Aucun maximum fixé ; départ à partir de '+s.config.minimum+' joueurs.\n\nEn rejoignant, tu acceptes le règlement du manoir. Clique pour t’inscrire !')],components:[row(btn(custom(s,'join'),'Je rejoins le manoir'),btn(custom(s,'leave'),'Me désinscrire',ButtonStyle.Secondary))]};}
@@ -356,7 +392,14 @@ async function run(i,s,db){
   fail(r&&r.id!==gld.id&&r.editable&&!r.managed&&!Object.values(s.config.gameRoles||{}).includes(r.id),'Le bot doit pouvoir gérer un rôle honorifique distinct des rôles temporaires.');fail(!r.permissions.has(PermissionFlagsBits.Administrator)&&!r.permissions.has(PermissionFlagsBits.ManageGuild)&&!r.permissions.has(PermissionFlagsBits.ManageRoles),'Utilise un rôle honorifique sans permission administrative.');s.config.rewards??={};s.config.rewards[c]=r.id;return res('✅ Récompense '+CAMP[c]+' : '+role(r.id));
  }
  if(key==='gestion/ombre-acces'){const u=uid(),allow=bl('autorise')===true;await shadowAccess(s,u,allow);decision(s,i,'acces_chambre_ombres',{joueur:u,autorise:allow});return res(allow?'✅ '+tag(u)+' a accès à la Chambre des Ombres.':'🔒 Accès individuel retiré.');}
- if(key==='gestion/ombres-liste'){const c=await shadowsChannel(s);const entries=[...c.permissionOverwrites.cache.values()].filter(x=>x?.type===1&&x.id!==owner&&x.id!==client.user.id&&x.allow?.has(PermissionFlagsBits.ViewChannel));return res('🔒 Chambre des Ombres <#'+c.id+'> — accès individuels :\n'+(entries.map(x=>tag(x.id)+(C.canShadowAccess(s,x.id)?' ✅':' ⚠️ accès à retirer')).join('\n')||'Aucune Ombre ajoutée.')+'\nOmbres actives à ajouter : '+(shadows(s).filter(x=>x!==owner&&!entries.some(e=>e.id===x)).map(tag).join(', ')||'aucune')+'\nRappel : permission Administrateur Discord = accès potentiel malgré les restrictions.');}
+ if(key==='gestion/ombres-liste'){
+  fail(['jeu','termine'].includes(s.status),'Rôles non distribués. Utilise /manoir casting voir.');
+  let c;try{c=await shadowsChannel(s);}catch{}
+  const entries=c?[...c.permissionOverwrites.cache.values()].filter(x=>x?.type===1&&x.id!==owner&&x.id!==client.user.id&&x.allow?.has(PermissionFlagsBits.ViewChannel)):[];
+  const list=shadows(s).map(id=>'• '+tag(id)+(id===owner?' — accès propriétaire':!c?' — accès non vérifié':entries.some(x=>x.id===id)?' ✅ accès accordé':' ⚠️ à ajouter')).join('\n');
+  const extra=entries.filter(x=>!C.canShadowAccess(s,x.id)).map(x=>'• '+tag(x.id)+' ⚠️ accès à retirer').join('\n');
+  return res('🔒 **Ombres actives ('+shadows(s).length+')**\n'+(list||'Aucune')+'\n\n'+(c?'Chambre : <#'+c.id+'>':'Chambre indisponible : /manoir gestion reparer.')+(extra?'\n\n**Accès supplémentaires à retirer**\n'+extra:'')+'\nRappel : permission Administrateur Discord = accès potentiel malgré les restrictions.');
+ }
  if(key==='gestion/reglement'){return res('Règlement actualisé.',[{type:'update',id:channel(s,'reglement'),title:'📜 Règles du manoir',payload:{embeds:[embed('📜 Règles du manoir',rules)]}}]);}
  if(key==='gestion/annonce'){fail(s.status==='inscriptions','Les inscriptions doivent déjà être ouvertes.');return res('Annonce d’inscription actualisée.',[{type:'update',id:o.getChannel('salon')?.id||channel(s),title:'🕯️ LE PACTE DES OMBRES — Inscriptions ouvertes',payload:announcement(s)}]);}
  if(key==='gestion/staff'){s.config.staff=rid();return res('✅ Rôle staff enregistré : '+role(s.config.staff)+'. Missions vocales à valider manuellement.');}
@@ -365,7 +408,7 @@ async function run(i,s,db){
  if(key==='gestion/reparer'){await setup(s);const es=(s.previous||[]).map(z=>({type:'remove',id:z.id,role:z.role}));if(['inscriptions','casting','jeu','termine'].includes(s.status))es.push(...ids(s).map(id=>({type:'sync',id})));if(s.status==='termine'&&s.config.rewards?.[s.winner])es.push(...ids(s).filter(id=>s.players[id].camp===s.winner).map(id=>({type:'reward',id,role:s.config.rewards[s.winner]})));return res('✅ Salons vérifiés, synchronisation des rôles.',es);}
  if(key==='gestion/retirer'){fail(['inscriptions','casting'].includes(s.status)&&s.players[uid()],'Inscrit introuvable ou casting déjà distribué.');delete s.players[uid()];delete s.draft[uid()];decision(s,i,'inscrit_retire',{joueur:uid()});return res('Inscrit retiré.',s.config.gameRoles?.invite?[{type:'remove',id:uid(),role:s.config.gameRoles.invite}]:[]);}
  if(key==='casting/preparer'){C.draftRoles(s,num('ombres')??undefined);decision(s,i,'casting_prepare');return res('🔒 Inscriptions fermées. RÔLES NON ENVOYÉS.\n'+casting(s)+'\n/manoir casting modifier puis /manoir casting valider confirmer:Oui.');}
- if(key==='casting/voir'){fail(s.status==='casting','Aucun brouillon de casting.');return res(casting(s));}
+ if(key==='casting/voir'){fail(['casting','jeu','termine'].includes(s.status),'Aucun casting disponible.');return res(casting(s,s.status!=='casting'));}
  if(key==='casting/modifier'){C.setDraft(s,uid(),str('camp'));decision(s,i,'casting_modifie',{joueur:uid(),camp:str('camp')});return res('✅ Casting modifié en privé. Aucun rôle envoyé.\n'+casting(s));}
  if(key==='casting/rouvrir'){fail(s.status==='casting','Aucun casting à rouvrir.');s.status='inscriptions';s.draft={};return res('✅ Inscriptions rouvertes.',[{type:'public',id:channel(s),payload:announcement(s)}]);}
  if(key==='casting/valider'){
@@ -466,10 +509,11 @@ async function handle(i){
   }
   await i.deferReply(i.guildId?{flags:E}:{});
   const result=await change((s,db)=>i.isChatInputCommand()?run(i,s,db):component(i,s));
-  const parts=chunks(result.message);await i.editReply({content:parts.shift(),...no});for(const part of parts)await i.followUp({content:part,...no,...(i.guildId?{flags:E}:{})});
+  const privateMessage=privateListCommand(i)?await formatPrivateNames(result.message):result.message;
+  const parts=chunks(privateMessage);await i.editReply({content:parts.shift(),...no});for(const part of parts)await i.followUp({content:part,...no,...(i.guildId?{flags:E}:{})});
   if(result.memory){const t=setTimeout(()=>i.editReply({content:'⏳ Les objets ont disparu. Tu peux maintenant répondre aux questions via le bouton de l’épreuve.',...no}).catch(()=>{}),25000);t.unref?.();}
   const errors=await effects(result.state,result.effects);if(errors.length){const report='⚠️ Certaines actions Discord n’ont pas abouti. L’état du jeu est sauvegardé.\n'+errors.join('\n')+'\nRéessaie les MP via /manoir casting renvoyer, ou les accès via /manoir gestion reparer. Pour une édition de la Gazette : /manoir gazette republier.';for(const p of chunks(report))await i.followUp({content:p,...no,...(i.guildId?{flags:E}:{})});}
- }catch(e){console.error('Pacte:',e.message);try{const p={content:'❌ '+String(e.message).slice(0,1700),...no};if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,...(i.guildId?{flags:E}:{})});}catch{}}
+ }catch(e){console.error('Pacte:',e.message);try{const errorText='❌ '+String(e.message);const errorDisplay=privateListCommand(i)?await formatPrivateNames(errorText):errorText;const p={content:errorDisplay.slice(0,1700),...no};if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,...(i.guildId?{flags:E}:{})});}catch{}}
 }
 const reminders=[
  ['reveil','/manoir jour reveil','Annonce le retour des invités, la victime de la veille et le camp révélé. Publie aussi la Gazette et, si activées, les suggestions de rumeurs à valider en MP. Si la nuit était blanche, aucune élimination. Vérifie le verdict éventuel avec /manoir statut.'],
@@ -521,4 +565,4 @@ async function tick(){
   await change(x=>{if(x&&x.season===s.season)x.reminders[p.key]=Date.now();return res('');});
  }finally{ticking=false;}
 }
-module.exports={commands,handles,init,handle,reminderPlan,missionReminderPlan,sendMissionReminders,gazetteEdition,rumorSuggestions};
+module.exports={commands,handles,init,handle,reminderPlan,missionReminderPlan,sendMissionReminders,gazetteEdition,rumorSuggestions,formatPrivateNames};
