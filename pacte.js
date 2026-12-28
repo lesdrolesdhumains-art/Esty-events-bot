@@ -43,6 +43,14 @@ group('nuit','Choix et résolution nocturne',g=>{
  sub(g,'repos','Production : fermer la nuit sans victime ni recrutement');
  sub(g,'recrutement','Invité : accepter ou décliner le pacte',s=>yes(s,'accepter','Accepter de devenir une Ombre',true));
 });
+group('gazette','Production : journal public et rumeurs du manoir',g=>{
+ sub(g,'article','Publier un article dans la Gazette',s=>text(text(s,'titre','Titre de ton article',true,150),'texte','Texte destiné à tous les membres du serveur',true,1800));
+ sub(g,'rumeur','Publier une rumeur fictive de ton choix',s=>text(s,'texte','Rumeur de jeu, sans révéler de secret ni conversation privée',true,1000));
+ sub(g,'republier','Renvoyer ou actualiser une édition du matin',s=>int(s,'jour','Jour à republier (par défaut aujourd’hui)'));
+ sub(g,'activer-rumeurs','Activer les suggestions anonymisées après information des joueurs');
+ sub(g,'desactiver-rumeurs','Désactiver la lecture et les suggestions');
+ sub(g,'suggestions','Recevoir en MP les suggestions du Grand Salon à valider');
+});
 group('jouer','Actions privées des joueurs',g=>{
  sub(g,'voter','Voter au Conseil de façon anonyme',s=>user(s,'suspect','Joueur à bannir'));
  sub(g,'repondre','Répondre à l’épreuve du jour',s=>text(s,'reponse','Réponse ou choix demandé',true,1000));
@@ -89,7 +97,7 @@ async function sendChannel(id,payload){const ch=await client.channels.fetch(id);
 const channel=(s,key='annonces')=>s.config.channels?.[key];
 const pub=(s,title,desc,key='annonces',components=[])=>({type:'public',id:channel(s,key),payload:{embeds:[embed(title,desc)],components}});
 const msg=(id,payload)=>({type:'dm',id,payload});
-const info=(s,id)=>{let p=s.players[id];return '🕯️ **Ton rôle confidentiel : '+CAMP[p.camp]+'**\n'+(!p.active?revenantNotice(s,id):p.camp==='ombre'?'Complices : '+ids(s).filter(u=>u!==id&&s.players[u].active&&s.players[u].camp==='ombre').map(tag).join(', ')+'\nTon accès à la Chambre des Ombres sera ouvert. /manoir nuit salon reste disponible comme relais privé.':'Identifie les Ombres. Tes votes et missions restent privés.')+'\n/manoir profil si les MP sont fermés.';};
+const info=(s,id)=>{let p=s.players[id];return '🕯️ **Ton rôle confidentiel : '+CAMP[p.camp]+'**\n'+(!p.active?revenantNotice(s,id):p.camp==='ombre'?'Complices : '+ids(s).filter(u=>u!==id&&s.players[u].active&&s.players[u].camp==='ombre').map(tag).join(', ')+'\nTon accès à la Chambre des Ombres sera ouvert. /manoir nuit salon reste disponible comme relais privé.':'Identifie les Ombres. Tes votes et missions restent privés.')+'\n/manoir profil si les MP sont fermés.'+(s.gazetteConfig?.enabled?'\n\n'+RUMOR_NOTICE:'');};
 function shadowBase(guildId){
  const view=PermissionFlagsBits.ViewChannel,send=PermissionFlagsBits.SendMessages,history=PermissionFlagsBits.ReadMessageHistory;
  return [{id:guildId,type:0,deny:[view]},{id:client.user.id,type:1,allow:[view,send,history]},{id:owner,type:1,allow:[view,send,history]}];
@@ -226,6 +234,75 @@ function legacyEvaluate(c,answers,eligible){
 }
 function pendingWinner(s){return C.win(s);}
 function publicElimination(s,id,camp,arbitrage=false){return pub(s,'⚖️ Le verdict',tag(id)+' quitte le manoir. Son camp était : **'+CAMP[camp]+'**.'+(arbitrage?'\nDécision arbitrée.':''));}
+const gazetteEditorials=[
+ 'Une invitation, des visages familiers et des intentions inconnues. Le manoir accueille ses invités : à qui accorder sa confiance ?',
+ 'Les couloirs se réveillent. Même les portes les mieux fermées ne protègent pas des soupçons.',
+ 'La lumière du matin chasse les ombres, mais pas les questions. Chaque certitude mérite d’être interrogée.',
+ 'Au détour des couloirs, les alliances semblent aussi fragiles que la cire des chandelles.',
+ 'Les portraits observent en silence. Le prochain chapitre de l’histoire dépendra des choix des invités.',
+ 'Les jeux se poursuivent, et le manoir ne manque jamais de mystères. La confiance reste un précieux pari.',
+ 'Sous les voûtes du manoir, chaque décision compte. La vérité n’attend que d’être découverte.',
+ 'Une nouvelle page s’écrit. Le manoir a encore des secrets, et la prudence est de mise.',
+ 'Les chandelles vacillent. Les invités devront se fier à leur jugement plutôt qu’aux apparences.',
+ 'Le manoir a traversé bien des nuits. La prochaine décision pourrait changer le cours de son histoire.'
+];
+const rumorThemes=[
+ {pattern:/\b(alliance|alliances|allies?|equipe|pacte|confiance)\b/iu, texts:['Et si le salut des invités dépendait d’une alliance que personne n’ose encore annoncer ?','Les amitiés d’un soir survivront-elles au prochain Conseil ?','Une alliance conclue au coin du feu pourrait bien se fissurer au réveil.']},
+ {pattern:/\b(suspect[s]?|soupcons?|doutes?|menteurs?|mensonges?|innocent[s]?)\b/iu, texts:['Les soupçons pourraient changer de direction… Les apparences seraient-elles trompeuses ?','Et si les accusations les plus évidentes étaient aussi les plus trompeuses ?','Le manoir rappelle à ses invités qu’un beau discours n’est pas une preuve d’innocence.']},
+ {pattern:/\b(votes?|voter|conseil|bannir|bannissement)\b/iu, texts:['Le prochain Conseil pourrait réserver une surprise. Les certitudes d’aujourd’hui ne sont pas forcément celles de demain.','La balance du Conseil pourrait pencher là où personne ne l’attend.','Les voix pourraient se disperser au prochain scrutin. Une conviction suffit-elle à faire basculer le verdict ?']},
+ {pattern:/\b(epreuves?|enigmes?|defis?|jeux|score[s]?)\b/iu, texts:['Une épreuve pourrait rebattre les cartes du manoir… La victoire du jour ne garantit pas celle de la saison.','Le prochain défi pourrait révéler un talent jusque-là insoupçonné.','Les énigmes du manoir pourraient être plus décisives que les grands discours.']},
+ {pattern:/\b(bouclier[s]?|protection[s]?|proteger|pouvoir[s]?)\b/iu, texts:['Une protection pourrait bouleverser les plans les mieux préparés. Mais qui saurait l’utiliser au bon moment ?','Le plus précieux trésor du manoir est peut-être un bouclier dont personne ne parle.','Même une parfaite stratégie pourrait se heurter à une protection inattendue.']}
+];
+const RUMOR_NOTICE='📰 **La Gazette du Manoir** — Les échanges liés au jeu dans ce Grand Salon pourront servir à proposer des rumeurs fictives. Le bot repère uniquement des thèmes généraux ; aucune citation, aucun nom, aucun MP ni aucun salon secret n’est utilisé. Les propositions sont relues avant publication dans la Gazette publique. Ne partagez pas d’informations personnelles ou confidentielles ici.';
+function gazetteEdition(s,previous){
+ const r=current(s),date=r.date.split('-').reverse().join('/');
+ const parts=['**'+active(s).length+' invités encore en jeu**',gazetteEditorials[s.day===1?0:1+(s.day-2)%(gazetteEditorials.length-1)]];
+ if(previous){
+  const c=previous.publicCouncil;
+  parts.push('⚖️ **Le Conseil précédent**\n'+(c?.type==='elimination'?tag(c.id)+' a quitté le manoir. Son camp était **'+CAMP[c.camp]+'**.'+(c.arbitrated?' Décision arbitrée.':''):c?.type==='treve'?'Une trêve a suspendu le bannissement.':c?.type==='aucun'?'Personne n’a été banni.':'Retrouvez le verdict précédent dans les annonces du manoir.'));
+  const n=previous.night;
+  parts.push('🌑 **La nuit précédente**\n'+(n?.outcome?.type==='elimination'?tag(n.outcome.target)+' a disparu. Son camp était **'+CAMP[n.outcome.camp]+'**.':n?.recruited?'Un pacte secret a changé l’équilibre du manoir.':'Aucun invité n’a disparu cette nuit.'));
+  if(Array.isArray(previous.winners))parts.push('🧩 **La dernière épreuve**\n'+previous.winners.length+' joueur(s) ont remporté une protection.');
+ }else parts.push('🏰 **Le premier chapitre**\nLes rôles secrets ont été distribués. Les premières épreuves et les premiers soupçons attendent les invités.');
+ if(C.holiday(r.date))parts.push('🎆 **Nuit blanche**\nUne trêve exceptionnelle protège tous les invités : pas de bannissement ni de disparition nocturne.');
+ parts.push('*La rédaction vous donne rendez-vous au prochain réveil.*');
+ return {title:'📰 La Gazette du Manoir — Jour '+r.day+' · '+date,desc:parts.join('\n\n')};
+}
+function gazetteEffect(s,r){
+ const e=r.gazette;
+ return {type:'update',id:channel(s,'gazette'),title:e.title,payload:{embeds:[embed(e.title,e.desc)]}};
+}
+function rumorSuggestions(messages,s,since,until){
+ // Only fixed fictional templates leave this function; no message text, author, or counts.
+ return rumorThemes.filter(theme=>{
+  const authors=new Set();
+  for(const m of messages){
+   if(m?.author?.bot||!s.players[m?.author?.id]||!Number.isFinite(m.createdTimestamp)||m.createdTimestamp<since||m.createdTimestamp>until||typeof m.content!=='string')continue;
+   if(theme.pattern.test(m.content.normalize('NFD').replace(/\p{M}/gu,'')))authors.add(m.author.id);
+  }
+  return authors.size>=2;
+ }).slice(0,3).map(theme=>({text:theme.texts[((s.day||1)-1)%theme.texts.length],status:'pending'}));
+}
+function rumorReview(s,r){
+ const pending=(r.gazetteRumors||[]).map((x,n)=>({...x,n})).filter(x=>x.status==='pending');
+ if(!pending.length)return [];
+ return [msg(owner,{embeds:[embed('🔒 Gazette — propositions du jour '+r.day,'Thèmes anonymisés du Grand Salon, réécrits en rumeurs de fiction. Aucune d’elles n’est un indice officiel.\n\n'+pending.map(x=>'**'+(x.n+1)+'.** '+x.text).join('\n\n')+'\n\nValide celles que tu souhaites publier. Les autres resteront confidentielles.')],components:pending.map(x=>row(btn(reviewId(s,'rumor-ok',r.day,x.n), 'Publier '+(x.n+1),ButtonStyle.Success),btn(reviewId(s,'rumor-no',r.day,x.n),'Refuser '+(x.n+1),ButtonStyle.Danger)))} )];
+}
+async function prepareRumors(s,r){
+ if(!s.gazetteConfig?.enabled)return [];
+ if(r.gazetteRumors?.length)return rumorReview(s,r);
+ const ch=await client.channels.fetch(channel(s,'salon'));
+ fail(ch?.guildId===guild&&ch.messages,'Grand Salon introuvable.');
+ const messages=await ch.messages.fetch({limit:100,cache:false});
+ const prev=s.rounds.at(-2);
+ const since=Math.max(s.gazetteConfig.since||Date.now(),prev?.wokeAt||0);
+ const now=Date.now();
+ r.gazetteRumors=rumorSuggestions([...messages.values()],s,since,now);
+ return rumorReview(s,r);
+}
+function rumorPost(s,value){
+ return pub(s,'👀 Rumeur du manoir','*Rumeur fictive — ce n’est pas un indice officiel.*\n\n'+value,'gazette');
+}
 function reqOwner(i){fail(i.user.id===owner,'Commande de gestion réservée à la production.');}
 const op={};
 function decision(s,i,name,details={}){record(s,name,i.user.id,details);}
@@ -248,11 +325,31 @@ async function run(i,s,db){
   for(const z of s.previous||[])es.push({type:'remove',id:z.id,role:z.role});
   return res('✅ Annonce prête, inscriptions ouvertes. Les membres cliquent sur le bouton. Aucune clôture automatique.',es);
  }
- if(key==='inscrire'){C.signup(s,id,i.user.bot);return res('✅ Bienvenue au manoir ! Tu es inscrit(e).',[{type:'sync',id},msg(id,'🕯️ Inscription confirmée au Pacte des Ombres. Ton rôle te sera communiqué au lancement.')]);}
+ if(key==='inscrire'){C.signup(s,id,i.user.bot);return res('✅ Bienvenue au manoir ! Tu es inscrit(e).',[{type:'sync',id},msg(id,'🕯️ Inscription confirmée au Pacte des Ombres. Ton rôle te sera communiqué au lancement.'+(s.gazetteConfig?.enabled?'\n\n'+RUMOR_NOTICE:''))]);}
  if(key==='retirer'){C.withdraw(s,id);return res('Tu es désinscrit(e).',s.config.gameRoles?.invite?[{type:'remove',id,role:s.config.gameRoles.invite}]:[]);}
  if(key==='joueurs')return res('**'+ids(s).length+' inscrits**\n'+ids(s).map(x=>(s.players[x].active?'🕯️ ':'❌ ')+tag(x)).join('\n'));
  if(key==='profil'){const p=player(s,id);return res('**Ton profil**\n'+(p.camp?info(s,id):'Rôle non distribué.')+'\nStatut : '+(p.active?'actif':'Revenant')+'\nAvantages : '+(p.inventory.join(', ')||'aucun')+'\nMission : '+(current(s)?.missions[id]?missionInstructions(current(s).missions[id]):'aucune aujourd’hui')+'\n'+(current(s)?.challenge&&s.step===2?'Épreuve : '+current(s).challenge.prompt:'')+(current(s)?.night?.offer===id&&current(s).night.offerStatus==='pending'?'\n🌑 Invitation à rejoindre les Ombres : /manoir nuit recrutement accepter:Oui ou Non.':''));}
  if(key==='statut'||key==='gestion/apercu')return res(summary(s,key==='gestion/apercu'));
+ if(key==='gazette/article'){const title=str('titre')?.trim(),body=str('texte')?.trim();fail(title&&body,'Écris un titre et un article non vides.');return res('Article destiné à la Gazette publique.',[pub(s,'📰 '+title,body,'gazette')]);}
+ if(key==='gazette/rumeur'){const body=str('texte')?.trim();fail(body,'Écris une rumeur non vide.');return res('Rumeur destinée à la Gazette publique.',[rumorPost(s,body)]);}
+ if(key==='gazette/republier'){const r=s.rounds.find(x=>x.day===(num('jour')??s.day));fail(r?.gazette,'Cette édition n’a pas encore été créée au réveil.');return res('Édition de la Gazette demandée.',[gazetteEffect(s,r)]);}
+ if(key==='gazette/activer-rumeurs'){
+  fail(['inscriptions','casting','jeu'].includes(s.status),'Ouvre d’abord les inscriptions.');
+  fail(!s.gazetteConfig?.enabled,'Les suggestions sont déjà activées.');
+  await sendChannel(channel(s,'salon'),RUMOR_NOTICE);
+  s.gazetteConfig={enabled:true,since:Date.now()};
+  return res('Suggestions activées. Le Grand Salon a été informé. Vérifie que Message Content Intent est activé dans le portail Discord. Tu recevras des propositions en MP au réveil, uniquement si un thème revient.');
+ }
+ if(key==='gazette/desactiver-rumeurs'){
+  s.gazetteConfig={enabled:false};
+  for(const r of s.rounds)for(const x of r.gazetteRumors||[])if(x.status==='pending')x.status='refused';
+  return res('Lecture du Grand Salon désactivée. Les propositions non validées sont annulées.');
+ }
+ if(key==='gazette/suggestions'){
+  game(s);fail(s.gazetteConfig?.enabled,'Active d’abord les suggestions de la Gazette.');
+  const es=await prepareRumors(s,current(s));
+  return res(es.length?'Propositions confidentielles envoyées en MP.':'Aucune nouvelle proposition : pas assez de thèmes récurrents, propositions déjà traitées, ou contenu indisponible (vérifie Message Content Intent dans le portail Discord).',es);
+ }
  if(key==='gestion/historique')return res(s.log.slice(-60).map(x=>x.at+' '+x.action+' '+JSON.stringify(x)).join('\n')||'Aucun arbitrage.');
  if(key==='gestion/recompense'||key==='gestion/role-creer'){
   const gld=await client.guilds.fetch(guild);const c=str('camp');let r=key.endsWith('role-creer')?await gld.roles.create({name:str('nom'),color:c==='ombre'?0x761c35:0x25496c,reason:'Titre du Pacte des Ombres'}):await gld.roles.fetch(rid());
@@ -295,7 +392,10 @@ async function run(i,s,db){
   else if(previous?.recruited)news+='\nUn pacte secret a changé l’équilibre du manoir.';
   else if(previous)news+='\nAucun invité n’a disparu cette nuit.';
   if(C.holiday(s.date))news+='\n🎆 Nuit blanche du 31 décembre : pas de bannissement ni d’élimination nocturne.';
-  C.advance(s);return res('Réveil publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : /manoir jour epreuve.'),[pub(s,'☀️ Jour '+s.day+' — Réveil',news),...(previous?.outcome?.type==='elimination'?eliminatedEffects(s,previous.outcome.target):[])]);
+  const r=current(s);r.wokeAt=Date.now();r.gazette=gazetteEdition(s,s.rounds.at(-2));
+  let suggestions=[];
+  try{suggestions=await prepareRumors(s,r);}catch(e){suggestions=[msg(owner,'⚠️ Lecture du Grand Salon indisponible. La Gazette reste publiée. Vérifie les permissions et Message Content Intent, puis /manoir gazette suggestions.')];}
+  C.advance(s);return res('Réveil et édition de la Gazette prêts. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : /manoir jour epreuve.'),[pub(s,'☀️ Jour '+s.day+' — Réveil',news),...(previous?.outcome?.type==='elimination'?eliminatedEffects(s,previous.outcome.target):[]),gazetteEffect(s,r),...suggestions]);
  }
  if(key==='jour/epreuve'){
   C.canStep(s,'epreuve');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');const r=current(s),index=(num('numero')??((s.day-1)%challenges.length+1))-1;r.challenge={...challenges[index],index};r.answers={};r.manual={};r.memorySeen={};const local=paris();const missionWindowOpen=local.date<s.date||(local.date===s.date&&local.time<'22:00');if(!C.holiday(s.date)&&missionWindowOpen)C.assignMissions(s,missions);C.advance(s);
@@ -316,7 +416,7 @@ async function run(i,s,db){
  }
  if(key==='jour/conseil'){C.canStep(s,'conseil');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');if(C.holiday(s.date)||current(s).events.includes('blanche')){C.advance(s);return res('Pas de vote aujourd’hui.',[pub(s,'🎆 Conseil suspendu','Une trêve protège les invités. Aucun bannissement ce soir.','conseil')]);}C.openVote(s);C.advance(s);return res('Conseil ouvert. Votes anonymes et modifiables.',[pub(s,'⚖️ Conseil des soupçons','Débattez puis votez en privé. Le vote est facultatif. Le Conseil sera clôturé, puis un second tour sera ouvert en cas d’égalité.','conseil',[choiceRow(s,'vote','Choisir un suspect')])]);}
  if(key==='jouer/voter'){C.vote(s,id,uid('suspect'));return res('✅ Vote anonyme enregistré. Tu peux le modifier avant clôture.');}
- if(key==='jour/verdict'){C.canStep(s,'verdict');if(!current(s).vote?.open){fail(C.holiday(s.date)||current(s).events.includes('blanche'),'Aucun vote ouvert.');C.advance(s);return res('Trêve confirmée.');}const ov=uid('arbitrage'),v=C.closeVote(s,ov);if(ov)decision(s,i,'verdict_arbitre',{cible:ov,totaux:v.totals});if(v.runoff)return res('Égalité : second tour ouvert, utilise la même commande quand il est terminé.',[pub(s,'⚖️ Second tour','À égalité : '+v.leaders.map(tag).join(', ')+'\nVoter uniquement entre ces suspects.','conseil',[choiceRow(s,'vote','Voter au second tour')])]);C.advance(s);if(!v.target)return res('Aucun bannissement après clôture.',[pub(s,'⚖️ Verdict','Personne n’est banni (égalité persistante ou aucun vote).','conseil')]);const camp=C.eliminate(s,v.target,'conseil');return res('Verdict publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : la nuit.'),[publicElimination(s,v.target,camp,!!ov),...eliminatedEffects(s,v.target)]);}
+ if(key==='jour/verdict'){C.canStep(s,'verdict');if(!current(s).vote?.open){fail(C.holiday(s.date)||current(s).events.includes('blanche'),'Aucun vote ouvert.');current(s).publicCouncil={type:'treve'};C.advance(s);return res('Trêve confirmée.');}const ov=uid('arbitrage'),v=C.closeVote(s,ov);if(ov)decision(s,i,'verdict_arbitre',{cible:ov,totaux:v.totals});if(v.runoff)return res('Égalité : second tour ouvert, utilise la même commande quand il est terminé.',[pub(s,'⚖️ Second tour','À égalité : '+v.leaders.map(tag).join(', ')+'\nVoter uniquement entre ces suspects.','conseil',[choiceRow(s,'vote','Voter au second tour')])]);C.advance(s);if(!v.target){current(s).publicCouncil={type:'aucun'};return res('Aucun bannissement après clôture.',[pub(s,'⚖️ Verdict','Personne n’est banni (égalité persistante ou aucun vote).','conseil')]);}const camp=C.eliminate(s,v.target,'conseil');current(s).publicCouncil={type:'elimination',id:v.target,camp,arbitrated:!!ov};return res('Verdict publié. '+(pendingWinner(s)?'Un camp a gagné : /manoir finale confirmer:Oui.':'Prochaine étape : la nuit.'),[publicElimination(s,v.target,camp,!!ov),...eliminatedEffects(s,v.target)]);}
  if(key==='jour/nuit'){C.canStep(s,'nuit');fail(!pendingWinner(s),'Un camp a gagné : organise la finale.');fail(!current(s).night,'La nuit est déjà ouverte.');const eligible=s.day%2===1&&!C.holiday(s.date)&&!current(s).events.includes('blanche');let mode=str('action')||(eligible?'elimination':'repos');if(!eligible)mode='repos';mode=C.openNight(s,mode);if(mode==='repos'){C.advance(s);return res('🌙 Nuit sans élimination. Prochain réveil demain.');}return res('🌑 Nuit '+mode+' ouverte. Les Ombres votent en privé. /manoir nuit cloturer à l’heure de ton choix.',shadows(s).map(id=>msg(id,'🌑 **Conseil secret des Ombres**\nAction : '+mode+'\nGardiens actifs : '+guardians(s).map(tag).join(', ')+'\n/manoir nuit choisir cible:@joueur ; /manoir nuit salon message:… pour échanger en privé.')));}
  if(key==='nuit/choisir'){C.nightVote(s,id,uid('cible'));return res('Vote nocturne privé enregistré.');}
  if(key==='nuit/salon'){game(s);fail(shadows(s).includes(id),'Seules les Ombres actives peuvent échanger.');decision(s,i,'message_ombres',{message:str('message')});return res('Message privé relayé.',[...new Set([...shadows(s).filter(x=>x!==id),owner])].map(x=>msg(x,'🌑 '+tag(id)+' (chambre des Ombres) : '+str('message'))));}
@@ -328,16 +428,23 @@ async function run(i,s,db){
  if(key==='gestion/indice'){game(s);const p=player(s,uid()),n=p.inventory.indexOf('indice');fail(n>=0,'Ce joueur ne détient pas de jeton indice.');p.inventory.splice(n,1);decision(s,i,'indice_envoye',{joueur:uid()});return res('Indice délivré.',[msg(uid(),'🔍 Indice du manoir : '+str('texte'))]);}
  if(key==='gestion/eliminer'){game(s);const u=uid(),p=player(s,u);if(bl('reintegrer')){fail(!p.active,'Joueur déjà actif.');p.active=true;delete p.eliminated;decision(s,i,'reintegration',{joueur:u});return res('Joueur réintégré.',[{type:'sync',id:u},pub(s,'⚖️ Décision du manoir',tag(u)+' revient en jeu.')]);}const c=C.eliminate(s,u,'arbitrage');decision(s,i,'elimination_arbitree',{joueur:u});return res('Joueur banni.',[publicElimination(s,u,c,true),...eliminatedEffects(s,u)]);}
  if(key==='gestion/camp'){game(s);const u=uid(),p=player(s,u);p.camp=str('camp');if(p.camp!=='ombre')s.shadowAccess=(s.shadowAccess||[]).filter(x=>x!==u);decision(s,i,'camp_arbitre',{joueur:u,camp:p.camp});return res('Camp modifié en privé. Si nouvelle Ombre, ajoute-la manuellement.',[{type:'sync',id:u},msg(u,info(s,u)),...shadows(s).filter(x=>x!==u).map(x=>msg(x,info(s,x)))]);}
- if(key==='jour/evenement'){game(s);const n=str('nom'),r=current(s);fail(!r.events.includes(n),'Événement déjà déclenché.');r.events.push(n);decision(s,i,'evenement',{nom:n});let body,es=[];if(n==='blanche'){fail(s.step<=3,'Déclenche la trêve avant le Conseil.');body='Trêve : ni bannissement, ni élimination cette nuit.';}if(n==='bal')body='Bal masqué : partagez des théories fictives dans la gazette, sans attaques personnelles.';if(n==='revolte')body='La révolte : proposez une décision collective dans le Grand Salon ; une décision sera annoncée.';if(n==='pardon'){for(const id of active(s))C.addPower(s,id,'bouclier');body='Chaque joueur actif reçoit un bouclier nocturne.';}if(n==='revenants'){const rev=ids(s).filter(id=>!s.players[id].active);for(const id of rev)es.push(msg(id,'👻 Mission des Revenants : proposez une énigme collective au manoir. Esty validera la participation.'));return res('Événement secret des Revenants déclenché.',es);}return res('Événement déclenché.',[pub(s,'✨ Événement du manoir',body),...es]);}
+ if(key==='jour/evenement'){game(s);const n=str('nom'),r=current(s);fail(!r.events.includes(n),'Événement déjà déclenché.');r.events.push(n);decision(s,i,'evenement',{nom:n});let body,es=[];if(n==='blanche'){fail(s.step<=3,'Déclenche la trêve avant le Conseil.');body='Trêve : ni bannissement, ni élimination cette nuit.';}if(n==='bal')body='Bal masqué : partagez des théories fictives dans le Grand Salon, sans attaques personnelles. La rédaction pourra en publier une version anonymisée dans la Gazette.';if(n==='revolte')body='La révolte : proposez une décision collective dans le Grand Salon ; une décision sera annoncée.';if(n==='pardon'){for(const id of active(s))C.addPower(s,id,'bouclier');body='Chaque joueur actif reçoit un bouclier nocturne.';}if(n==='revenants'){const rev=ids(s).filter(id=>!s.players[id].active);for(const id of rev)es.push(msg(id,'👻 Mission des Revenants : proposez une énigme collective au manoir. Esty validera la participation.'));return res('Événement secret des Revenants déclenché.',es);}return res('Événement déclenché.',[pub(s,'✨ Événement du manoir',body),...es]);}
  throw Error('Commande inconnue.');
 }
 async function component(i,s){
  const [,season,action,day,target]=i.customId.split(':');
+ if(['rumor-ok','rumor-no'].includes(action)){
+  reqOwner(i);fail(s&&s.season===season&&s.status==='jeu'&&s.gazetteConfig?.enabled,'Proposition obsolète ou suggestions désactivées.');
+  const r=current(s),n=Number(target),x=r?.day===Number(day)?r?.gazetteRumors?.[n]:null;
+  fail(i.customId===reviewId(s,action,Number(day),n)&&r&&x?.status==='pending','Proposition introuvable ou déjà traitée.');
+  const accepted=action==='rumor-ok';x.status=accepted?'published':'refused';
+  return res(accepted?'Rumeur validée pour la Gazette.':'Rumeur refusée.',accepted?[rumorPost(s,x.text)]:[]);
+ }
  if(['mission-ok','mission-no'].includes(action)){
   reqOwner(i);fail(s&&s.season===season&&i.customId===reviewId(s,action,Number(day),target),'Validation obsolète.');return missionDecision(s,i,target,Number(day),action==='mission-ok','bouclier');
  }
  fail(s&&s.season===season&&i.customId===custom(s,action),'Cette interaction appartient à une ancienne saison ou étape.');const id=i.user.id;
- if(action==='join'){fail(i.guildId===guild,'Inscription sur le serveur uniquement.');C.signup(s,id,i.user.bot);return res('✅ Tu as rejoint le manoir !',[{type:'sync',id},msg(id,'🕯️ Inscription enregistrée. Tu as accès au Grand Salon ; ton camp secret sera attribué lors du lancement du jeu.')]);}
+ if(action==='join'){fail(i.guildId===guild,'Inscription sur le serveur uniquement.');C.signup(s,id,i.user.bot);return res('✅ Tu as rejoint le manoir !',[{type:'sync',id},msg(id,'🕯️ Inscription enregistrée. Tu as accès au Grand Salon ; ton camp secret sera attribué lors du lancement du jeu.'+(s.gazetteConfig?.enabled?'\n\n'+RUMOR_NOTICE:''))]);}
  if(action==='leave'){C.withdraw(s,id);return res('Tu es désinscrit(e).',s.config.gameRoles?.invite?[{type:'remove',id,role:s.config.gameRoles.invite}]:[]);}
  if(action==='vote'){fail(i.isUserSelectMenu(),'Sélection invalide.');C.vote(s,id,i.values[0]);return res('✅ Vote anonyme enregistré.');}
  if(/^allie[1-3]$/.test(action)||action==='allie'){fail(i.isUserSelectMenu(),'Sélection invalide.');answer(s,id,i.values[0],Number(action.slice(-1))||undefined);return res('✅ Choix privé enregistré.');}
@@ -361,11 +468,11 @@ async function handle(i){
   const result=await change((s,db)=>i.isChatInputCommand()?run(i,s,db):component(i,s));
   const parts=chunks(result.message);await i.editReply({content:parts.shift(),...no});for(const part of parts)await i.followUp({content:part,...no,...(i.guildId?{flags:E}:{})});
   if(result.memory){const t=setTimeout(()=>i.editReply({content:'⏳ Les objets ont disparu. Tu peux maintenant répondre aux questions via le bouton de l’épreuve.',...no}).catch(()=>{}),25000);t.unref?.();}
-  const errors=await effects(result.state,result.effects);if(errors.length){const report='⚠️ Certaines actions Discord n’ont pas abouti. L’état du jeu est sauvegardé.\n'+errors.join('\n')+'\nRéessaie les MP via /manoir casting renvoyer, ou les accès via /manoir gestion reparer.';for(const p of chunks(report))await i.followUp({content:p,...no,...(i.guildId?{flags:E}:{})});}
+  const errors=await effects(result.state,result.effects);if(errors.length){const report='⚠️ Certaines actions Discord n’ont pas abouti. L’état du jeu est sauvegardé.\n'+errors.join('\n')+'\nRéessaie les MP via /manoir casting renvoyer, ou les accès via /manoir gestion reparer. Pour une édition de la Gazette : /manoir gazette republier.';for(const p of chunks(report))await i.followUp({content:p,...no,...(i.guildId?{flags:E}:{})});}
  }catch(e){console.error('Pacte:',e.message);try{const p={content:'❌ '+String(e.message).slice(0,1700),...no};if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,...(i.guildId?{flags:E}:{})});}catch{}}
 }
 const reminders=[
- ['reveil','/manoir jour reveil','Annonce le retour des invités, la victime de la veille et le camp révélé. Si la nuit était blanche, aucune élimination. Vérifie le verdict éventuel avec /manoir statut.'],
+ ['reveil','/manoir jour reveil','Annonce le retour des invités, la victime de la veille et le camp révélé. Publie aussi la Gazette et, si activées, les suggestions de rumeurs à valider en MP. Si la nuit était blanche, aucune élimination. Vérifie le verdict éventuel avec /manoir statut.'],
  ['epreuve','/manoir jour epreuve','Publie l’épreuve du jour et envoie les missions secrètes à quelques joueurs. Tu recevras en MP le récapitulatif des missions et leurs boutons de validation. Les joueurs t’envoient leurs preuves directement avant 22h00. Un rappel distinct sera envoyé à 20h00.'],
  ['resultats','/manoir jour resultats','La commande verrouille les réponses, corrige automatiquement les quatre questions ou les trois sceaux et distribue les boucliers. Tu peux valider les preuves de mission reçues en MP séparément grâce aux boutons.'],
  ['conseil','/manoir jour conseil','Ouvre le Conseil et le bouton de vote anonyme. Les votes sont facultatifs. Si c’est le 31 décembre ou une nuit blanche annoncée, le Conseil sera suspendu.'],
@@ -414,4 +521,4 @@ async function tick(){
   await change(x=>{if(x&&x.season===s.season)x.reminders[p.key]=Date.now();return res('');});
  }finally{ticking=false;}
 }
-module.exports={commands,handles,init,handle,reminderPlan,missionReminderPlan,sendMissionReminders};
+module.exports={commands,handles,init,handle,reminderPlan,missionReminderPlan,sendMissionReminders,gazetteEdition,rumorSuggestions};
