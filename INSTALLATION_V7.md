@@ -1,5 +1,18 @@
-# La Maîtresse du Jeu — V7.5 / Le Pacte des Ombres
+# La Maîtresse du Jeu — V7.6 / Le Pacte des Ombres
 ## Mise à jour ciblée pour V6.18 ou V7.x sur ecloudserv
+
+## V7.6 — co-maître de cérémonie
+
+**Remplace uniquement pacte.js et package.json sur GitHub puis redémarre le bot sur ecloudserv.** Ne recrée pas le manoir, ne refais pas le casting : la partie, le planning, les inscriptions et les rôles sont conservés.
+
+- /manoir gestion co-maitre membre:@Membre autorise:Oui missions:Non : Esty désigne une personne de confiance pour la saison actuelle. L'option missions est facultative et désactivée par défaut. Désigner un autre membre remplace le précédent. Le bot lui confirme sa mission par MP et ne lui ajoute aucun rôle ni permission Discord.
+- /manoir gestion co-maitre-liste : vérifier en privé la personne désignée et les droits. /manoir gestion co-maitre membre:@Membre autorise:Non : retirer les droits et les rappels immédiatement ; même les anciens boutons de validation sont alors refusés.
+- Esty et le co-maître reçoivent chacun les six rappels de phase en MP 10 minutes avant l'horaire, avec une commande et une explication adaptée à leurs droits. Si une étape reste en attente, une seule relance par personne ; un MP fermé ne bloque pas celui de l'autre. Le co-maître doit accepter les MP du bot et rester membre du serveur.
+- Le co-maître peut déclencher /manoir jour reveil, epreuve, resultats, conseil, verdict, nuit, puis /manoir nuit cloturer, toujours sans option. Si un second tour est déclenché, il peut clore le vote après celui-ci. Coordonner les horaires : la machine d'état refuse de relancer une phase déjà passée.
+- Esty seule choisit une épreuve particulière, décide d'un recrutement ou d'une trêve, annule une nuit ou expire une offre de recrutement, arbitre les votes, consulte les camps et bulletins individuels, gère les accès aux salons, les récompenses, la finale, les événements spéciaux et la Gazette. La réponse de clôture nocturne au co-maître ne révèle pas la cible ni le résultat secret : les détails sont transmis à Esty.
+- Option missions:Oui : le co-maître reçoit aussi les récapitulatifs et le rappel confidentiel à 20h00, peut demander /manoir gestion suivi-missions, puis valider/refuser les missions d'autres joueurs par boutons ou /manoir gestion preuve. Les preuves continuent à être envoyées **uniquement à Esty** avant 22h00 ; elle doit transmettre les éléments et leur heure de réception. Il ne peut ni traiter sa propre mission ni personnaliser l'avantage à attribuer (bouclier standard). Pour un co-maître inscrit comme joueur, privilégier missions:Non afin de préserver les missions des autres.
+- Esty conserve intégralement ses droits et ses rappels. La délégation ne s'applique qu'au Pacte des Ombres et à la saison en cours, elle ne donne aucun droit sur /parler, les autres animations ou les commandes administrateur Discord.
+- Les contrôles locaux couvrent la présence du membre, les droits séparés, un MP propriétaire indisponible, la validation des missions et la révocation. 33 tests réussis, à vérifier sur le serveur après installation.
 
 ## V7.5 — pseudos lisibles même si Discord affiche « Utilisateur inconnu »
 
