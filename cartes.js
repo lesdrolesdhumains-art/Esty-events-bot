@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {SlashCommandBuilder,ChannelType,MessageFlags,AttachmentBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require('discord.js');
-const {parisDay,slotBounds,chooseSlotTime,chooseCard,MIN_GAP}=require('./legendes-core');
+const {parisDay,slotBounds,chooseSlotTime,chooseCard,chooseBalancedCard,MIN_GAP}=require('./legendes-core');
 // Compatible avec les fichiers à la racine ou dans cards/.
 const cardDirs=[__dirname,path.join(__dirname,'cards')];
 const cataloguePath=cardDirs.map(dir=>path.join(dir,'catalogue.json')).find(file=>fs.existsSync(file));
@@ -105,6 +105,13 @@ async function lastPublished(db){
  const r=await db.query('SELECT MAX(COALESCE(published_at,attempted_at,planned_at)) AS last FROM ldh2_drops WHERE guild_id=$1 AND message_id IS NOT NULL',[guildId]);
  return r.rows[0]?.last?new Date(r.rows[0].last).getTime():null;
 }
+async function nextBalancedCard(db){
+ const r=await db.query(`SELECT card_id,count(*)::int AS total,
+  MAX(COALESCE(published_at,attempted_at,planned_at)) AS last_at
+  FROM ldh2_drops WHERE guild_id=$1 AND message_id IS NOT NULL
+  GROUP BY card_id ORDER BY last_at DESC,card_id`,[guildId]);
+ return chooseBalancedCard(catalogue,r.rows);
+}
 async function getToday(db,now=Date.now()){
  const day=parisDay(now);
  const rows=(await db.query('SELECT * FROM ldh2_drops WHERE guild_id=$1 AND day=$2 ORDER BY slot',[guildId,day])).rows;
@@ -166,7 +173,15 @@ async function runDrop(force=false){return withLock(async db=>{
    channel??=await getChannel(drop.channel_id||cfg.channel_id);
    const permissions=channel.permissionsFor?.(channel.guild?.members?.me||client.user);
    if(!permissions?.has(['ViewChannel','SendMessages','EmbedLinks','AttachFiles','ReadMessageHistory']))throw Error('Permissions manquantes : voir salon, envoyer messages, intégrer liens, joindre fichiers et lire historique.');
-   if(!drop.attempted_at){drop=(await db.query('UPDATE ldh2_drops SET attempted_at=now(),channel_id=$2 WHERE id=$1 RETURNING *',[drop.id,channel.id])).rows[0];}
+   // Decide the actual card only at the first publication attempt. A planned
+   // card is provisional; an attempted card is immutable for safe recovery.
+   if(!drop.attempted_at){
+    const card=await nextBalancedCard(db);
+    // The history query may have crossed a slot boundary: do not mark a late attempt.
+    now=Date.now();
+    if(now>=end||drop.day!==parisDay(now))return {waiting:true};
+    drop=(await db.query('UPDATE ldh2_drops SET attempted_at=now(),channel_id=$2,card_id=$3 WHERE id=$1 RETURNING *',[drop.id,channel.id,card.id])).rows[0];
+   }
    now=Date.now();
    if(now>=end||drop.day!==parisDay(now))return {waiting:true};
    message=await channel.send({...render(byId.get(drop.card_id),drop.id),nonce:drop.id.replace(/-/g,'').slice(0,25),enforceNonce:true});
@@ -204,7 +219,7 @@ async function handle(i){
   return i.editReply(`Salon : <#${c.channel_id}>\nAccès : ${access}\nÉtat : ${c.paused?'en pause':'actif'}\nCatalogue : ${catalogue.length} cartes\nAujourd’hui : ${d.filter(x=>x.message_id).length}/2 publiées, ${d.filter(x=>x.winner_id).length} remportée(s)\nL’heure reste secrète.`);
  }
  await i.deferReply({flags:E});
- if(i.commandName==='regles')return i.editReply('👑 **Les Drôles de Légendes**\nDeux apparitions par jour dans le salon de partage, à des heures aléatoires (Paris), séparées d’au moins 8 heures. Si une panne ou une pause empêche un créneau, il n’est pas rattrapé. Le premier membre qui ne la possède pas et clique la remporte. Les cartes peuvent revenir ; pas de doublon dans un même album. Une carte non gagnée reste disponible jusqu’à la prochaine apparition. Pas de boosters. /cartes · /collection · /classement-cartes · /carte.');
+ if(i.commandName==='regles')return i.editReply('👑 **Les Drôles de Légendes**\nDeux apparitions par jour dans le salon de partage, à des heures aléatoires (Paris), séparées d’au moins 8 heures. Si une panne ou une pause empêche un créneau, il n’est pas rattrapé. Le premier membre qui ne la possède pas et clique la remporte. Les cartes les moins apparues sont prioritaires, avec un tirage au hasard entre elles lorsqu’elles sont à égalité. Une même carte ne sort pas deux fois de suite si une autre est disponible. Les cartes peuvent revenir ; pas de doublon dans un même album. Une carte non gagnée reste disponible jusqu’à la prochaine apparition. Pas de boosters. /cartes · /collection · /classement-cartes · /carte.');
  if(i.commandName==='carte'){const c=byId.get(i.options.getInteger('numero',true));if(!c)return i.editReply('Numéro de carte inconnu.');const p=render(c,'preview',{preview:true});p.embeds[0].setTitle(`🃏 ${code(c.id)} — ${c.title}`).setDescription('Visuel du catalogue : aucune carte attribuée.');return i.editReply(p);}
  if(i.commandName==='classement-cartes'){const r=await pool.query('SELECT user_id,count(*)::int AS total FROM ldh2_collection WHERE guild_id=$1 GROUP BY user_id ORDER BY total DESC,user_id LIMIT 20',[guildId]);return i.editReply({content:'🏆 **Classement des collectionneurs**\n'+(r.rows.map((v,j)=>`${j+1}. <@${v.user_id}> — **${v.total}/${catalogue.length}**`).join('\n')||'Personne n’a encore remporté de carte !'),...noMentions});}
  const have=await owned(i.user.id);const heading=`👑 **${have.size}/${catalogue.length} cartes — ${Math.round(100*have.size/catalogue.length)} %**`;

@@ -30,4 +30,17 @@ function chooseSlotTime(day,slot,now=Date.now(),last=undefined,rng=randomInt){
 // Keep the previous helper available for compatibility with the earlier test suite.
 function chooseTime(now=Date.now(),rng=randomInt){const [start,end]=dayBounds(parisDay(now));const first=Math.min(end-1,Math.max(start,now));return first+rng(end-first);}
 function chooseCard(cards,rng=randomInt){if(!cards.length)throw Error('Catalogue vide');return cards[rng(cards.length)];}
-module.exports={parisDay,dayBounds,slotBounds,chooseTime,chooseSlotTime,chooseCard,MIN_GAP};
+// Counts only real published appearances. Prefer the least-distributed cards,
+// with random tie-breaking and no immediate repetition when alternatives exist.
+// This also catches up cards that were underrepresented before the update.
+function chooseBalancedCard(cards,appearances=[],rng=randomInt){
+ if(!cards.length)throw Error('Catalogue vide');
+ const counts=new Map(appearances.map(row=>[Number(row.card_id),Number(row.total)]));
+ // The query supplies most recently published card first.
+ const previous=appearances.length?Number(appearances[0].card_id):null;
+ const alternatives=cards.filter(card=>card.id!==previous);
+ const eligible=alternatives.length?alternatives:cards;
+ const minimum=eligible.reduce((min,card)=>Math.min(min,counts.get(card.id)??0),Infinity);
+ return chooseCard(eligible.filter(card=>(counts.get(card.id)??0)===minimum),rng);
+}
+module.exports={parisDay,dayBounds,slotBounds,chooseTime,chooseSlotTime,chooseCard,chooseBalancedCard,MIN_GAP};
