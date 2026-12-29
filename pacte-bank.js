@@ -421,9 +421,9 @@ const rawChallenges=[
 
 const challenges=rawChallenges.map(x=>{
  const c={type:'quiz',...x};
- if(c.type==='ally')return {...c,prompt:'Trois choix secrets : l’Alliance, la Confiance et le Serment. Pour chaque sceau, choisis un autre joueur actif. Deux choix mutuels sur trois t’accordent un bouclier. Tu peux modifier tes trois choix jusqu’aux résultats.'};
- if(c.type==='sacrifice')return {...c,prompt:'Trois sceaux de protection à confier à d’autres joueurs : Courage, Loyauté, Espoir. Choisis un bénéficiaire pour chaque sceau. Tout joueur recevant au moins deux sceaux gagne un bouclier. Les nominations sont privées.'};
- let instruction=c.type==='trust'?'Pour chaque choix, réponds COLLECTIF ou INDIVIDUEL. Si au moins la moitié des joueurs actifs choisit COLLECTIF, les choix collectifs gagnent ce tour ; sinon les choix individuels gagnent. Trois tours gagnés = un bouclier.':c.type==='memory'?'Clique une fois sur « Observer » pour mémoriser les objets. Tu peux répondre après 25 secondes. Trois bonnes réponses sur quatre = un bouclier.':'Trois bonnes réponses sur quatre = un bouclier. Réponds dans le formulaire privé avant les résultats.';
+ if(c.type==='ally')return {...c,prompt:'Trois choix secrets : l’Alliance, la Confiance et le Serment. Pour chaque sceau, choisis un autre joueur actif. Deux choix mutuels sur trois t’accordent un avantage secret. Tu peux modifier tes trois choix jusqu’aux résultats.'};
+ if(c.type==='sacrifice')return {...c,prompt:'Trois sceaux de protection à confier à d’autres joueurs : Courage, Loyauté, Espoir. Choisis un bénéficiaire pour chaque sceau. Tout joueur recevant au moins deux sceaux gagne un avantage secret. Les nominations sont privées.'};
+ let instruction=c.type==='trust'?'Pour chaque choix, réponds COLLECTIF ou INDIVIDUEL. Si au moins la moitié des joueurs actifs choisit COLLECTIF, les choix collectifs gagnent ce tour ; sinon les choix individuels gagnent. Trois tours gagnés = un avantage secret tiré au sort.':c.type==='memory'?'Clique une fois sur « Observer » pour mémoriser les objets. Tu peux répondre après 25 secondes. Trois bonnes réponses sur quatre = un avantage secret tiré au sort.':'Trois bonnes réponses sur quatre = un avantage secret tiré au sort. Réponds dans le formulaire privé avant les résultats.';
  return {...c,required:3,prompt:instruction+'\n\n'+c.questions.map((q,i)=>(i+1)+'. '+q[0]).join('\n')};
 });
 const normalize=x=>String(x??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'').trim();

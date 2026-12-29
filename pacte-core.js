@@ -26,18 +26,95 @@ function advance(s){s.step++;}
 function nextDay(s,date){fail(s.status==='jeu'&&s.step===6,'Termine d’abord la journée.');fail(date>s.date,'Choisis une date après la journée actuelle.');s.day++;s.date=date;s.step=0;s.rounds.push({day:s.day,date,missions:{},answers:{},events:[],vote:null,night:null});}
 function eliminate(s,id,reason){fail(s.players[id]?.active,'Joueur non actif.');s.players[id].active=false;s.shadowAccess=(s.shadowAccess||[]).filter(x=>x!==id);s.players[id].eliminated={day:s.day,reason,camp:s.players[id].camp};return s.players[id].camp;}
 function win(s){if(!shadows(s).length)return 'gardien';if(shadows(s).length>=guardians(s).length)return 'ombre';return null;}
-function openVote(s,kind='conseil',candidates=active(s),round=1){fail(!current(s).vote?.open,'Vote déjà ouvert.');current(s).vote={kind,round,open:true,candidates:[...candidates],ballots:{},history:current(s).vote?[...(current(s).vote.history||[]),{round:current(s).vote.round,ballots:current(s).vote.ballots}]:[]};}
-function vote(s,by,target){const v=current(s)?.vote;fail(s.status==='jeu'&&!s.paused&&v?.open,'Vote fermé.');fail(active(s).includes(by),'Seuls les joueurs actifs votent.');fail(v.candidates.includes(target)&&s.players[target]?.active,'Candidat invalide.');fail(by!==target,'Tu ne peux pas voter contre toi-même.');v.ballots[by]=target;}
-function tally(s){const v=current(s).vote;fail(v?.open,'Vote fermé.');const totals=Object.fromEntries(v.candidates.filter(x=>s.players[x]?.active).map(x=>[x,0]));for(const [a,b] of Object.entries(v.ballots))if(s.players[a]?.active&&Object.hasOwn(totals,b))totals[b]++;const max=Math.max(0,...Object.values(totals));return {totals,leaders:max===0?[]:Object.keys(totals).filter(x=>totals[x]===max)};}
+function openVote(s,kind='conseil',candidates=active(s),round=1){fail(!current(s).vote?.open,'Vote déjà ouvert.');current(s).vote={kind,round,open:true,candidates:[...candidates],ballots:{},history:current(s).vote?[...(current(s).vote.history||[]),{round:current(s).vote.round,ballots:current(s).vote.ballots,result:current(s).vote.result}]:[]};}
+function vote(s,by,target){const v=current(s)?.vote;fail(s.status==='jeu'&&!s.paused&&v?.open,'Vote fermé.');fail(active(s).includes(by),'Seuls les joueurs actifs votent.');fail(current(s).councilPowers?.silenced!==by,'Un pouvoir du manoir suspend ton vote pour ce Conseil.');fail(v.candidates.includes(target)&&s.players[target]?.active,'Candidat invalide.');fail(by!==target,'Tu ne peux pas voter contre toi-même.');v.ballots[by]=target;}
+function tally(s){const v=current(s).vote;fail(v?.open,'Vote fermé.');const totals=Object.fromEntries(v.candidates.filter(x=>s.players[x]?.active).map(x=>[x,0]));for(const [a,b] of Object.entries(v.ballots))if(s.players[a]?.active&&current(s).councilPowers?.silenced!==a&&Object.hasOwn(totals,b))totals[b]+=current(s).councilPowers?.double===a?2:1;const max=Math.max(0,...Object.values(totals));return {totals,leaders:max===0?[]:Object.keys(totals).filter(x=>totals[x]===max)};}
 function closeVote(s,override){const v=current(s).vote;const result=tally(s);v.open=false;v.result=result;if(override){fail(v.candidates.includes(override)&&s.players[override]?.active,'Arbitrage invalide.');return {...result,target:override,arbitrated:true};}if(result.leaders.length>1&&v.round===1){openVote(s,v.kind,result.leaders,2);return {...result,runoff:true};}return {...result,target:result.leaders.length===1?result.leaders[0]:null};}
-function addPower(s,id,power='bouclier'){fail(s.players[id]&&['bouclier','indice','relique'].includes(power),'Joueur ou pouvoir invalide.');s.players[id].inventory.push(power);}
+const POWERS=['bouclier','indice','relique','vision','lame','oeil','pacte','cadeau','double-vote','silence-vote'];
+const POWER_NAMES={bouclier:'🛡️ Bouclier nocturne',indice:'🔍 Indice secret',relique:'🔮 Relique',vision:'🔮 Vision des Ombres',lame:'🗡️ Lame maudite',oeil:'👁️ L’Œil du manoir',pacte:'🤝 Pacte renforcé',cadeau:'🎁 Cadeau empoisonné','double-vote':'⚖️ Vote double','silence-vote':'🤫 Vote suspendu'};
+function addPower(s,id,power='bouclier'){fail(s.players[id]&&POWERS.includes(power),'Joueur ou pouvoir invalide.');s.players[id].inventory.push(power);}
+function hasPower(s,id,power){return s.players[id]?.inventory?.includes(power)===true;}
+function takePower(s,id,power){fail(hasPower(s,id,power),'Tu ne possèdes pas ce pouvoir.');const inv=s.players[id].inventory;inv.splice(inv.indexOf(power),1);}
+function activePower(s,id,power){fail(s.status==='jeu'&&!s.paused&&s.players[id]?.active,'Pouvoir réservé aux joueurs actifs en jeu.');fail(hasPower(s,id,power),'Tu ne possèdes pas ce pouvoir.');}
+function weighted(weights,roll){let n=roll(100);fail(Number.isInteger(n)&&n>=0&&n<100,'Tirage invalide.');for(const [power,weight] of weights){if(n<weight)return power;n-=weight;}throw Error('Répartition de récompenses invalide.');}
+function drawReward(camp,source,roll=randomInt){
+ fail(CAMP[camp]&&['epreuve','mission'].includes(source),'Récompense invalide.');
+ const weights=camp==='ombre'?[['vision',20],['lame',20],['oeil',20],['pacte',20],['cadeau',20]]:source==='epreuve'?[['bouclier',60],['indice',40]]:[['bouclier',40],['indice',30],['cadeau',15],['oeil',15]];
+ const primary=weighted(weights,roll),bonus=source==='mission'?weighted([['double-vote',10],['silence-vote',10],[null,80]],roll):null;
+ return rewardBundle(camp,primary,bonus);
+}
+function rewardBundle(camp,primary,bonus=null){
+ fail(POWERS.includes(primary)&&(!bonus||POWERS.includes(bonus)),'Récompense invalide.');
+ return {primary,bonus,items:[primary,...(camp==='ombre'&&primary==='cadeau'?['bouclier']:[]),...(bonus?[bonus]:[])]};
+}
+function grantReward(s,id,source,roll=randomInt,override=null){
+ fail(s.players[id]?.camp,'Joueur sans camp.');
+ const reward=override?rewardBundle(s.players[id].camp,override):drawReward(s.players[id].camp,source,roll);
+ for(const power of reward.items)addPower(s,id,power);
+ return reward;
+}
+function councilPower(s,id,power,target=null){
+ activePower(s,id,power);
+ const r=current(s),v=r?.vote;fail(v?.open,'Ce pouvoir s’utilise pendant le vote du Conseil.');
+ const fx=r.councilPowers??={};
+ if(power==='double-vote'){
+  fail(!fx.double,'Un vote double a déjà été activé pour ce Conseil.');
+  fail(fx.silenced!==id,'Ton vote est suspendu pour ce Conseil.');
+  takePower(s,id,power);fx.double=id;
+ }else if(power==='silence-vote'){
+  fail(!fx.silenced,'Une suspension de vote a déjà été activée pour ce Conseil.');
+  fail(target!==id&&active(s).includes(target),'Choisis un autre joueur actif.');
+  takePower(s,id,power);fx.silenced=target;fx.by=id;delete v.ballots[target];
+ }else throw Error('Pouvoir de Conseil invalide.');
+}
+function vision(s,id,target){
+ activePower(s,id,'vision');fail(shadows(s).includes(id),'Pouvoir non disponible dans ton camp.');
+ const n=current(s)?.night;fail(n?.open&&n.mode==='elimination','Utilise ce pouvoir pendant une nuit d’élimination.');
+ fail(guardians(s).includes(target),'Choisis un Gardien actif.');
+ fail((n.visionUsed||0)<2,'Les deux visions de cette nuit ont déjà été utilisées.');
+ takePower(s,id,'vision');n.visionUsed=(n.visionUsed||0)+1;
+ return hasPower(s,target,'bouclier');
+}
+function cursedBlade(s,id,target){
+ activePower(s,id,'lame');fail(shadows(s).includes(id),'Pouvoir non disponible dans ton camp.');
+ const n=current(s)?.night;fail(n?.open&&n.mode==='elimination','Utilise ce pouvoir pendant une nuit d’élimination.');
+ fail(guardians(s).includes(target),'Choisis un Gardien actif.');
+ fail(!n.bladeUsed,'Une Lame maudite a déjà été utilisée cette nuit.');
+ takePower(s,id,'lame');n.bladeUsed=true;
+ return useShield(s,target);
+}
+function gift(s,id,target){
+ activePower(s,id,'cadeau');fail(target!==id&&active(s).includes(target),'Choisis un autre joueur actif.');
+ fail(hasPower(s,id,'bouclier'),'Tu dois posséder un bouclier à offrir.');
+ takePower(s,id,'cadeau');takePower(s,id,'bouclier');addPower(s,target,'bouclier');
+}
+function eye(s,id){
+ activePower(s,id,'oeil');
+ const r=[...s.rounds].reverse().find(x=>x.vote&&!x.vote.open&&x.vote.result);
+ fail(r,'Aucun Conseil avec vote clôturé pour le moment. Ton pouvoir reste disponible.');
+ const rounds=[...(r.vote.history||[]),r.vote].map(v=>({round:v.round,count:v.result?.totals?Number(v.result.totals[id]??0):Object.values(v.ballots||{}).filter(x=>x===id).length}));
+ takePower(s,id,'oeil');return {day:r.day,rounds};
+}
 function useShield(s,id){const p=s.players[id],idx=p?.inventory.indexOf('bouclier')??-1;if(idx<0)return false;p.inventory.splice(idx,1);return true;}
 function openNight(s,mode){fail(['repos','elimination','recrutement'].includes(mode),'Mode inconnu.');if(holiday(s.date))mode='repos';if(mode==='recrutement')fail(!s.rounds.some(r=>r.night?.recruited),'Un seul recrutement réussi est possible par saison.');current(s).night={mode,open:mode!=='repos',ballots:{},recruited:false};return mode;}
 function nightVote(s,id,target){const n=current(s)?.night;fail(s.status==='jeu'&&!s.paused&&n?.open&&shadows(s).includes(id),'Action réservée aux Ombres actives, la nuit.');fail(guardians(s).includes(target),'Choisis un Gardien actif.');n.ballots[id]=target;}
-function nightTarget(s,override){const n=current(s).night;fail(n?.open,'Nuit fermée.');if(override){fail(guardians(s).includes(override),'Cible invalide.');return override;}const counts={};for(const [a,b] of Object.entries(n.ballots))if(shadows(s).includes(a)&&guardians(s).includes(b))counts[b]=(counts[b]||0)+1;const max=Math.max(0,...Object.values(counts));const top=Object.keys(counts).filter(x=>counts[x]===max);fail(top.length<=1,'Égalité entre les Ombres. Esty doit arbitrer ou choisir le repos.');return top[0]??null;}
-function closeNight(s,override){const n=current(s).night,target=nightTarget(s,override);n.open=false;n.target=target;if(!target)return {type:'repos'};if(n.mode==='recrutement'){n.offer=target;n.offerStatus='pending';return {type:'offre',target};}if(useShield(s,target))return {type:'protégé'};return {type:'elimination',target,camp:eliminate(s,target,'nuit')};}
+function nightLeaders(s){const n=current(s)?.night,counts={};for(const [a,b] of Object.entries(n?.ballots||{}))if(shadows(s).includes(a)&&guardians(s).includes(b))counts[b]=(counts[b]||0)+1;const max=Math.max(0,...Object.values(counts));return Object.keys(counts).filter(x=>counts[x]===max);}
+function validPacte(s,top){const p=current(s)?.night?.pacte;return top.length>1&&p&&shadows(s).includes(p.by)&&hasPower(s,p.by,'pacte')&&top.includes(p.target);}
+function reservePacte(s,id,target){
+ activePower(s,id,'pacte');fail(shadows(s).includes(id),'Pouvoir non disponible dans ton camp.');
+ const n=current(s)?.night;fail(n?.open,'Utilise ce pouvoir pendant une réunion des Ombres.');
+ const top=nightLeaders(s);fail(top.length>1&&top.includes(target),'Choisis un joueur à égalité en tête du vote nocturne.');
+ fail(!validPacte(s,top)||n.pacte.by===id,'Un Pacte renforcé est déjà réservé pour cette égalité.');
+ n.pacte={by:id,target};
+}
+function nightTarget(s,override){
+ const n=current(s).night;fail(n?.open,'Nuit fermée.');if(override){fail(guardians(s).includes(override),'Cible invalide.');return override;}
+ const top=nightLeaders(s);if(validPacte(s,top))return n.pacte.target;
+ fail(top.length<=1,'Égalité entre les Ombres. Utilisez un Pacte renforcé ou demandez un arbitrage à Esty.');return top[0]??null;
+}
+function closeNight(s,override){const n=current(s).night,target=nightTarget(s,override);if(!override&&validPacte(s,nightLeaders(s))){takePower(s,n.pacte.by,'pacte');n.pacteUsed=true;}n.open=false;n.target=target;if(!target)return {type:'repos'};if(n.mode==='recrutement'){n.offer=target;n.offerStatus='pending';return {type:'offre',target};}if(useShield(s,target))return {type:'protégé'};return {type:'elimination',target,camp:eliminate(s,target,'nuit')};}
 function recruitment(s,id,accept){const n=current(s)?.night;fail(n?.offer===id&&n.offerStatus==='pending'&&s.players[id]?.active,'Aucune invitation en cours.');n.offerStatus=accept?'accepted':'declined';if(accept){s.players[id].camp='ombre';n.recruited=true;}return accept;}
 function assignMissions(s,bank){const r=current(s),eligible=active(s);const k=Math.min(s.config.missions,eligible.length);const used=new Set(s.rounds.flatMap(x=>Object.values(x.missions).map(m=>m.id)));let pool=shuffle(bank.filter(x=>!used.has(x.id)));if(pool.length<k)pool=shuffle(bank);shuffle(eligible).slice(0,k).forEach((id,i)=>r.missions[id]={...pool[i%pool.length],status:'assigned',proof:null});return r.missions;}
 function proof(s,id,value){const m=current(s)?.missions[id];fail(s.status==='jeu'&&!s.paused&&m&&['assigned','submitted'].includes(m.status),'Pas de mission à justifier.');m.proof=value;m.status='submitted';}
-function validateMission(s,id,success,power,day=s.day){const m=s.rounds.find(r=>r.day===day)?.missions[id];fail(m&&['assigned','submitted'].includes(m.status),'Mission introuvable ou déjà traitée.');m.status=success?'success':'failed';if(success)addPower(s,id,power);return m;}
-module.exports={fail,DAY_STEPS,TIMES,CAMP,paris,nextDate,holiday,shuffle,fresh,ids,active,shadows,guardians,canShadowAccess,current,record,signup,withdraw,draftRoles,setDraft,approve,canStep,advance,nextDay,eliminate,win,openVote,vote,tally,closeVote,addPower,useShield,openNight,nightVote,nightTarget,closeNight,recruitment,assignMissions,proof,validateMission};
+function validateMission(s,id,success,power,day=s.day,roll=randomInt){const m=s.rounds.find(r=>r.day===day)?.missions[id];fail(m&&['assigned','submitted'].includes(m.status),'Mission introuvable ou déjà traitée.');if(success)m.reward=grantReward(s,id,'mission',roll,power||null);m.status=success?'success':'failed';return m;}
+module.exports={fail,DAY_STEPS,TIMES,CAMP,paris,nextDate,holiday,shuffle,fresh,ids,active,shadows,guardians,canShadowAccess,current,record,signup,withdraw,draftRoles,setDraft,approve,canStep,advance,nextDay,eliminate,win,openVote,vote,tally,closeVote,addPower,POWERS,POWER_NAMES,hasPower,takePower,drawReward,grantReward,councilPower,vision,cursedBlade,gift,eye,reservePacte,useShield,openNight,nightVote,nightTarget,closeNight,recruitment,assignMissions,proof,validateMission};
