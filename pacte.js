@@ -345,7 +345,7 @@ async function prepareRumors(s,r){
  return rumorReview(s,r);
 }
 function rumorPost(s,value){
- return pub(s,'👀 Rumeur du manoir','*Rumeur fictive — ce n’est pas un indice officiel.*\n\n'+value,'gazette');
+ return pub(s,'👀 Rumeur du manoir',value,'gazette');
 }
 function reqOwner(i){fail(i.user.id===owner,'Commande de gestion réservée à la production.');}
 function isCohost(s,id){return !!id&&id!==owner&&s?.cohost?.id===id&&s.status!=='termine';}
