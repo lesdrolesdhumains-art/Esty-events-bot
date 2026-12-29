@@ -1,6 +1,6 @@
 'use strict';
 const {SlashCommandBuilder,ChannelType,MessageFlags,ActionRowBuilder,ButtonBuilder,ButtonStyle,UserSelectMenuBuilder,ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,PermissionFlagsBits}=require('discord.js');
-const C=require('./pacte-core'), {missions,challenges,evaluate,parseAnswers}=require('./pacte-bank');
+const C=require('./pacte-core'), {missions,challenges,evaluate,parseAnswers,publicCorrection}=require('./pacte-bank');
 const {fail,ids,active,shadows,guardians,current,CAMP,record,paris}=C;
 const no={allowedMentions:{parse:[]}}, E=MessageFlags.Ephemeral, tag=id=>'<@'+id+'>', role=id=>'<@&'+id+'>';
 let pool,client,guild,owner,timer,ticking=false;
@@ -543,7 +543,7 @@ async function run(i,s,db){
   r.winners=successful;r.scores=scores;C.advance(s);
   const review=successful.length?successful.map(uid=>tag(uid)+' — '+r.rewards[uid].items.map(powerLabel).join(' · ')).join('\n'):'Personne n’a remporté d’avantage.';
   return res('Épreuve verrouillée. '+successful.length+' avantages distribués automatiquement. '+active(s).length+' scores calculés.',[
-   pub(s,'🧩 Résultats — '+c.title,successful.length+' joueur(s) ont remporté un avantage. Les scores et récompenses individuels restent privés.','epreuves'),
+   pub(s,'🧩 Résultats — '+c.title,successful.length+' joueur(s) ont remporté un avantage. Les scores et récompenses individuels restent privés.\n\n**📖 Correction de l’épreuve**\n'+publicCorrection(c,r.answers,active(s)),'epreuves'),
    ...active(s).filter(id=>Object.hasOwn(r.answers,id)||successful.includes(id)).map(id=>msg(id,'🧩 **Ton résultat — '+c.title+'**\n'+(scores[id]?.total==null?'Sceaux reçus : '+(scores[id]?.score||0):'Score : '+(scores[id]?.score||0)+' / '+scores[id].total)+'\n'+(successful.includes(id)?rewardText(r.rewards[id]):'Aucun avantage gagné cette fois.'))),
    {...msg(owner,'🔒 **Récompenses de l’épreuve du jour '+r.day+'**\n'+review),privateNames:true}
   ]);
