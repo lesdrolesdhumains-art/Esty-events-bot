@@ -2,6 +2,7 @@
 // Point de raccordement V7 : Le Pacte des Ombres et la commande /parler conservée.
 const {SlashCommandBuilder,ChannelType,MessageFlags,ActionRowBuilder,ModalBuilder,TextInputBuilder,TextInputStyle}=require('discord.js');
 const pacte=require('./pacte');
+const predictions=require('./predictions');
 const E=MessageFlags.Ephemeral,no={allowedMentions:{parse:[]}},fail=(ok,msg)=>{if(!ok)throw Error(msg);};
 let client,guild,owner;
 const parler=new SlashCommandBuilder().setName('parler').setDescription('Propriétaire : faire parler La Maîtresse du Jeu').setDMPermission(false)
@@ -40,13 +41,14 @@ async function handleParler(i){
  return publishSpeech(i,await speakChannel(parts[2]),i.fields.getTextInputValue('message'),parts[3]==='1');
 }
 
-const commands=[...pacte.commands,parler];
-function handles(i){return pacte.handles(i)||isParler(i);}
+const commands=[...pacte.commands,parler,predictions.command];
+function handles(i){return pacte.handles(i)||isParler(i)||predictions.handles(i);}
 async function init(db,bot){client=bot;guild=process.env.GUILD_ID;owner=process.env.OWNER_ID;await pacte.init(db,bot);}
 async function handle(i){
  if(pacte.handles(i))return pacte.handle(i);
  if(i.guildId&&i.guildId!==guild)return;
  try{
+  if(predictions.handles(i))return await predictions.handle(i);
   return await handleParler(i);
  }catch(e){const p={content:'❌ '+String(e.message).slice(0,1000),...no};try{if(i.deferred||i.replied)await i.editReply(p);else await i.reply({...p,...(i.guildId?{flags:E}:{})});}catch{}}
 }

@@ -1,0 +1,35 @@
+LA MAÎTRESSE DU JEU — Mini-animation /prédictions
+Compatible avec la structure sauvegardée du bot LDH V7.8 (29 décembre 2026).
+
+INSTALLATION
+1. Ouvrir le dépôt GitHub habituel du bot (branche main).
+2. Faire une copie de sauvegarde du fichier manoir-loader.js déjà en ligne.
+   La version fournie ici reprend le chargeur sauvegardé de la V7.7,
+   toujours utilisé par la structure de la V7.8. Si ce chargeur a été
+   modifié depuis, ne pas l'écraser sans fusionner les éventuels changements.
+3. Ajouter predictions.js à la racine, puis remplacer manoir-loader.js.
+   Valider les deux changements ensemble.
+4. Redémarrer le bot sur ecloudserv, si possible entre deux étapes du Pacte
+   des Ombres. Les commandes Discord du serveur se synchronisent au démarrage.
+5. Dans un salon, lancer /prédictions et vérifier la réponse publique.
+
+Aucun changement de package.json, de bot.js, de pacte.js, des variables
+d'environnement, des fichiers de cartes ni des données PostgreSQL.
+Ne pas recréer le manoir et ne pas réinitialiser la base de données.
+
+FONCTIONNEMENT
+- Commande publique pour chaque membre du serveur, sans rôle spécial.
+- 100 prédictions humoristiques 2027, tirées au hasard sans doublon
+  dans un cycle de 100 tirages sur le serveur, puis nouveau cycle.
+- Attente de 15 secondes par personne pour éviter le spam.
+- Aucun XP, pouvoir, indice ou effet sur le Pacte des Ombres.
+- Le cycle et l'attente sont en mémoire : ils se réinitialisent au redémarrage.
+- Reste disponible tant que le module est installé.
+
+RETRAIT DE L'ANIMATION
+Restaurer le chargeur manoir-loader.js sauvegardé à l'étape 2, supprimer
+predictions.js et redémarrer. Cela retire la commande à la synchronisation.
+
+VALIDATION
+Tests locaux : vérification syntaxique Node.js et simulation des interactions
+avec Discord. Le bot n'a pas été connecté ni redéployé depuis cet espace.
