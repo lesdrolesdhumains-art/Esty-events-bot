@@ -1,35 +1,19 @@
-LA MAÎTRESSE DU JEU — Mini-animation /prédictions
-Compatible avec la structure sauvegardée du bot LDH V7.8 (29 décembre 2026).
+CORRECTIF LDH V7.8 — Alternance nocturne après la nuit blanche
 
-INSTALLATION
-1. Ouvrir le dépôt GitHub habituel du bot (branche main).
-2. Faire une copie de sauvegarde du fichier manoir-loader.js déjà en ligne.
-   La version fournie ici reprend le chargeur sauvegardé de la V7.7,
-   toujours utilisé par la structure de la V7.8. Si ce chargeur a été
-   modifié depuis, ne pas l'écraser sans fusionner les éventuels changements.
-3. Ajouter predictions.js à la racine, puis remplacer manoir-loader.js.
-   Valider les deux changements ensemble.
-4. Redémarrer le bot sur ecloudserv, si possible entre deux étapes du Pacte
-   des Ombres. Les commandes Discord du serveur se synchronisent au démarrage.
-5. Dans un salon, lancer /prédictions et vérifier la réponse publique.
+Compatible avec le fichier pacte.js de LDH_V78.zip (29/12/2026) et avec le module /prédictions (qui ne modifie pas pacte.js).
 
-Aucun changement de package.json, de bot.js, de pacte.js, des variables
-d'environnement, des fichiers de cartes ni des données PostgreSQL.
-Ne pas recréer le manoir et ne pas réinitialiser la base de données.
+1. Faire une sauvegarde de la base PostgreSQL et du fichier pacte.js actuellement installé.
+2. Sur GitHub, remplacer UNIQUEMENT pacte.js par le fichier de cette archive. Si des modifications ultérieures ont été faites dans pacte.js, ne pas les écraser sans fusion préalable.
+3. Redémarrer le bot sur ecloudserv. Ne pas recréer le manoir, ne pas relancer le Conseil, ne pas réinitialiser la base.
+4. Si la nuit du 1er janvier a déjà été close automatiquement comme repos, avant le prochain réveil, Esty peut lancer :
+   /manoir jour nuit action:elimination
+   ou, si les Ombres veulent recruter,
+   /manoir jour nuit action:recrutement
+   Une seule des deux commandes.
+5. Les Ombres votent /manoir nuit choisir cible:@joueur puis Esty clôture avec /manoir nuit cloturer.
 
-FONCTIONNEMENT
-- Commande publique pour chaque membre du serveur, sans rôle spécial.
-- 100 prédictions humoristiques 2027, tirées au hasard sans doublon
-  dans un cycle de 100 tirages sur le serveur, puis nouveau cycle.
-- Attente de 15 secondes par personne pour éviter le spam.
-- Aucun XP, pouvoir, indice ou effet sur le Pacte des Ombres.
-- Le cycle et l'attente sont en mémoire : ils se réinitialisent au redémarrage.
-- Reste disponible tant que le module est installé.
+Une trêve du 31 décembre ou un événement Nuit blanche ne compte plus dans l'alternance. Le bot se base sur la dernière nuit ordinaire : une nuit de repos est suivie d'une nuit d'action, une nuit d'action est suivie d'une nuit de repos. Un recrutement compte comme une nuit d'action.
 
-RETRAIT DE L'ANIMATION
-Restaurer le chargeur manoir-loader.js sauvegardé à l'étape 2, supprimer
-predictions.js et redémarrer. Cela retire la commande à la synchronisation.
+Seule Esty, avec action explicite, peut rouvrir une nuit fermée automatiquement sans vote, sans résultat ni recrutement si l'alternance corrigée l'autorise. Une nuit réellement résolue ne peut pas être rouverte. Les inventaires, camps, votes du Conseil, résultats, missions et historiques restent conservés.
 
-VALIDATION
-Tests locaux : vérification syntaxique Node.js et simulation des interactions
-avec Discord. Le bot n'a pas été connecté ni redéployé depuis cet espace.
+Validation locale : test de réouverture et des cas autorisés/refusés réussi; vérification syntaxique réussie. Suite existante : 41/43 réussis, deux échecs déjà présents sur la V7.8 originale dans les simulations des rappels de missions. Aucune connexion au bot en production ni modification de la base live n'a été effectuée.
