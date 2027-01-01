@@ -30,16 +30,16 @@ function openVote(s,kind='conseil',candidates=active(s),round=1){fail(!current(s
 function vote(s,by,target){const v=current(s)?.vote;fail(s.status==='jeu'&&!s.paused&&v?.open,'Vote fermé.');fail(active(s).includes(by),'Seuls les joueurs actifs votent.');fail(current(s).councilPowers?.silenced!==by,'Un pouvoir du manoir suspend ton vote pour ce Conseil.');fail(v.candidates.includes(target)&&s.players[target]?.active,'Candidat invalide.');fail(by!==target,'Tu ne peux pas voter contre toi-même.');v.ballots[by]=target;}
 function tally(s){const v=current(s).vote;fail(v?.open,'Vote fermé.');const totals=Object.fromEntries(v.candidates.filter(x=>s.players[x]?.active).map(x=>[x,0]));for(const [a,b] of Object.entries(v.ballots))if(s.players[a]?.active&&current(s).councilPowers?.silenced!==a&&Object.hasOwn(totals,b))totals[b]+=current(s).councilPowers?.double===a?2:1;const max=Math.max(0,...Object.values(totals));return {totals,leaders:max===0?[]:Object.keys(totals).filter(x=>totals[x]===max)};}
 function closeVote(s,override){const v=current(s).vote;const result=tally(s);v.open=false;v.result=result;if(override){fail(v.candidates.includes(override)&&s.players[override]?.active,'Arbitrage invalide.');return {...result,target:override,arbitrated:true};}if(result.leaders.length>1&&v.round===1){openVote(s,v.kind,result.leaders,2);return {...result,runoff:true};}return {...result,target:result.leaders.length===1?result.leaders[0]:null};}
-const POWERS=['bouclier','indice','relique','vision','lame','oeil','pacte','cadeau','double-vote','silence-vote'];
-const POWER_NAMES={bouclier:'🛡️ Bouclier nocturne',indice:'🔍 Indice secret',relique:'🔮 Relique',vision:'🔮 Vision des Ombres',lame:'🗡️ Lame maudite',oeil:'👁️ L’Œil du manoir',pacte:'🤝 Pacte renforcé',cadeau:'🎁 Cadeau empoisonné','double-vote':'⚖️ Vote double','silence-vote':'🤫 Vote suspendu'};
-function addPower(s,id,power='bouclier'){fail(s.players[id]&&POWERS.includes(power),'Joueur ou pouvoir invalide.');s.players[id].inventory.push(power);}
+const POWERS=['bouclier','indice','relique','vision','lame','neant','oeil','pacte','cadeau','double-vote','silence-vote'];
+const POWER_NAMES={bouclier:'🛡️ Bouclier nocturne',indice:'🔍 Indice secret',relique:'🔮 Relique',vision:'🔮 Vision des Ombres',lame:'🗡️ Lame maudite',neant:'🕯️ Malédiction du Néant',oeil:'👁️ L’Œil du manoir',pacte:'🤝 Pacte renforcé',cadeau:'🎁 Cadeau empoisonné','double-vote':'⚖️ Vote double','silence-vote':'🤫 Vote suspendu'};
+function addPower(s,id,power='bouclier'){fail(s.players[id]&&POWERS.includes(power),'Joueur ou pouvoir invalide.');fail(power!=='neant'||s.players[id].camp==='ombre','La Malédiction du Néant est réservée aux Ombres.');s.players[id].inventory.push(power);}
 function hasPower(s,id,power){return s.players[id]?.inventory?.includes(power)===true;}
 function takePower(s,id,power){fail(hasPower(s,id,power),'Tu ne possèdes pas ce pouvoir.');const inv=s.players[id].inventory;inv.splice(inv.indexOf(power),1);}
 function activePower(s,id,power){fail(s.status==='jeu'&&!s.paused&&s.players[id]?.active,'Pouvoir réservé aux joueurs actifs en jeu.');fail(hasPower(s,id,power),'Tu ne possèdes pas ce pouvoir.');}
 function weighted(weights,roll){let n=roll(100);fail(Number.isInteger(n)&&n>=0&&n<100,'Tirage invalide.');for(const [power,weight] of weights){if(n<weight)return power;n-=weight;}throw Error('Répartition de récompenses invalide.');}
 function drawReward(camp,source,roll=randomInt){
  fail(CAMP[camp]&&['epreuve','mission'].includes(source),'Récompense invalide.');
- const weights=camp==='ombre'?[['vision',20],['lame',20],['oeil',20],['pacte',20],['cadeau',20]]:source==='epreuve'?[['bouclier',60],['indice',40]]:[['bouclier',40],['indice',30],['cadeau',15],['oeil',15]];
+ const weights=camp==='ombre'?[['vision',23],['lame',23],['oeil',23],['pacte',23],['cadeau',5],['neant',3]]:source==='epreuve'?[['bouclier',10],['indice',90]]:[['bouclier',5],['indice',65],['cadeau',15],['oeil',15]];
  const primary=weighted(weights,roll),bonus=source==='mission'?weighted([['double-vote',10],['silence-vote',10],[null,80]],roll):null;
  return rewardBundle(camp,primary,bonus);
 }
@@ -83,6 +83,15 @@ function cursedBlade(s,id,target){
  takePower(s,id,'lame');n.bladeUsed=true;
  return useShield(s,target);
 }
+function voidCurse(s,id,target){
+ activePower(s,id,'neant');fail(shadows(s).includes(id),'Pouvoir réservé aux Ombres.');
+ const n=current(s)?.night;fail(n?.open&&n.mode==='elimination','Utilise ce pouvoir pendant une nuit d’élimination.');
+ fail(guardians(s).includes(target),'Choisis un Gardien actif.');
+ fail(!n.voidUsed,'Une Malédiction du Néant a déjà été utilisée cette nuit.');
+ takePower(s,id,'neant');n.voidUsed=true;
+ const removed=s.players[target].inventory.splice(0);
+ return removed;
+}
 function gift(s,id,target){
  activePower(s,id,'cadeau');fail(target!==id&&active(s).includes(target),'Choisis un autre joueur actif.');
  fail(hasPower(s,id,'bouclier'),'Tu dois posséder un bouclier à offrir.');
@@ -117,4 +126,4 @@ function recruitment(s,id,accept){const n=current(s)?.night;fail(n?.offer===id&&
 function assignMissions(s,bank){const r=current(s),eligible=active(s);const k=Math.min(s.config.missions,eligible.length);const used=new Set(s.rounds.flatMap(x=>Object.values(x.missions).map(m=>m.id)));let pool=shuffle(bank.filter(x=>!used.has(x.id)));if(pool.length<k)pool=shuffle(bank);shuffle(eligible).slice(0,k).forEach((id,i)=>r.missions[id]={...pool[i%pool.length],status:'assigned',proof:null});return r.missions;}
 function proof(s,id,value){const m=current(s)?.missions[id];fail(s.status==='jeu'&&!s.paused&&m&&['assigned','submitted'].includes(m.status),'Pas de mission à justifier.');m.proof=value;m.status='submitted';}
 function validateMission(s,id,success,power,day=s.day,roll=randomInt){const m=s.rounds.find(r=>r.day===day)?.missions[id];fail(m&&['assigned','submitted'].includes(m.status),'Mission introuvable ou déjà traitée.');if(success)m.reward=grantReward(s,id,'mission',roll,power||null);m.status=success?'success':'failed';return m;}
-module.exports={fail,DAY_STEPS,TIMES,CAMP,paris,nextDate,holiday,shuffle,fresh,ids,active,shadows,guardians,canShadowAccess,current,record,signup,withdraw,draftRoles,setDraft,approve,canStep,advance,nextDay,eliminate,win,openVote,vote,tally,closeVote,addPower,POWERS,POWER_NAMES,hasPower,takePower,drawReward,grantReward,councilPower,vision,cursedBlade,gift,eye,reservePacte,useShield,openNight,nightVote,nightTarget,closeNight,recruitment,assignMissions,proof,validateMission};
+module.exports={fail,DAY_STEPS,TIMES,CAMP,paris,nextDate,holiday,shuffle,fresh,ids,active,shadows,guardians,canShadowAccess,current,record,signup,withdraw,draftRoles,setDraft,approve,canStep,advance,nextDay,eliminate,win,openVote,vote,tally,closeVote,addPower,POWERS,POWER_NAMES,hasPower,takePower,drawReward,grantReward,councilPower,vision,cursedBlade,voidCurse,gift,eye,reservePacte,useShield,openNight,nightVote,nightTarget,closeNight,recruitment,assignMissions,proof,validateMission};

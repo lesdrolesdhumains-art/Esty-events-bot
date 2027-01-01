@@ -60,6 +60,7 @@ group('jouer','Actions privées des joueurs',g=>{
  sub(g,'pouvoirs','Consulter tes pouvoirs et leurs commandes');
  sub(g,'vision','Inspecter secrètement la protection d’un Gardien',s=>user(s,'membre','Gardien à sonder'));
  sub(g,'lame','Retirer un bouclier à un Gardien pendant la nuit',s=>user(s,'membre','Gardien ciblé'));
+ sub(g,'neant','Détruire tout l’inventaire d’un Gardien pendant la nuit',s=>user(s,'membre','Gardien ciblé'));
  sub(g,'oeil','Connaître tes propres votes reçus au dernier Conseil');
  sub(g,'pacte','Réserver un départage du vote nocturne',s=>user(s,'membre','Cible à égalité'));
  sub(g,'cadeau','Offrir un de tes boucliers à un autre joueur',s=>user(s,'membre','Bénéficiaire du bouclier'));
@@ -246,6 +247,7 @@ const powerHelp={
  relique:'Échange cette relique avec /manoir jouer relique.',
  vision:'Pendant une nuit d’élimination : /manoir jouer vision membre:@Gardien. Deux visions maximum par nuit pour toutes les Ombres.',
  lame:'Pendant une nuit d’élimination : /manoir jouer lame membre:@Gardien. Une Lame maximum par nuit pour toutes les Ombres. Le pouvoir est consommé même si la cible n’a pas de bouclier.',
+ neant:'Pendant une nuit d’élimination : /manoir jouer neant membre:@Gardien. Détruit tous les avantages encore dans son inventaire, sans le prévenir. Ne retire pas les indices déjà reçus ni les pouvoirs déjà activés. Une Malédiction maximum par nuit pour toutes les Ombres. Consommée même si l’inventaire est vide.',
  oeil:'Après un Conseil clôturé : /manoir jouer oeil. Tu découvriras seulement tes propres votes reçus, sans les votants.',
  pacte:'Après une égalité du vote nocturne : /manoir jouer pacte membre:@cible. Le jeton est utilisé à la clôture seulement si le départage est nécessaire et encore valide.',
  cadeau:'Possède un bouclier, puis /manoir jouer cadeau membre:@joueur. Tu perds ce bouclier et le don devient effectif immédiatement. Un jeton par transfert.',
@@ -403,7 +405,7 @@ function decision(s,i,name,details={}){record(s,name,i.user.id,details);}
 async function run(i,s,db){
  const id=i.user.id,o=i.options,g=o.getSubcommandGroup(false)||'',a=o.getSubcommand(),key=g?g+'/'+a:a;
  const uid=n=>o.getUser(n||'membre')?.id, str=n=>o.getString(n), bl=n=>o.getBoolean(n), num=n=>o.getInteger(n), rid=n=>o.getRole(n||'role')?.id;
- const ordinary=['inscrire','retirer','profil','joueurs','jouer/voter','jouer/repondre','jouer/allie','jouer/mission','jouer/relique','jouer/pouvoirs','jouer/vision','jouer/lame','jouer/oeil','jouer/pacte','jouer/cadeau','jouer/double-vote','jouer/silence-vote','nuit/choisir','nuit/salon','nuit/recrutement'];
+ const ordinary=['inscrire','retirer','profil','joueurs','jouer/voter','jouer/repondre','jouer/allie','jouer/mission','jouer/relique','jouer/pouvoirs','jouer/vision','jouer/lame','jouer/neant','jouer/oeil','jouer/pacte','jouer/cadeau','jouer/double-vote','jouer/silence-vote','nuit/choisir','nuit/salon','nuit/recrutement'];
  if(!ordinary.includes(key)&&id!==owner){
   const phase=isCohost(s,id)&&delegateSteps.has(key),mission=canReviewMissions(s,id)&&delegateMissions.has(key);
   fail(i.guildId===guild&&(phase||mission),'Commande de gestion réservée à la production.');
@@ -580,6 +582,7 @@ async function run(i,s,db){
  if(key==='jouer/pouvoirs'){const p=player(s,id);return res('🎒 **Ton inventaire confidentiel**\n'+inventoryText(p));}
  if(key==='jouer/vision'){const target=uid(),protectedNow=C.vision(s,id,target);decision(s,i,'pouvoir_vision',{cible:target,protege:protectedNow});return res('🔮 '+tag(target)+(protectedNow?' possède actuellement au moins un bouclier.':' ne possède actuellement aucun bouclier.')+' La situation peut évoluer avant la clôture de la nuit.');}
  if(key==='jouer/lame'){const target=uid(),removed=C.cursedBlade(s,id,target);decision(s,i,'pouvoir_lame',{cible:target,bouclierRetire:removed});return res(removed?'🗡️ Lame maudite : un bouclier de '+tag(target)+' a été retiré.':'🗡️ Lame maudite consommée : la cible n’avait aucun bouclier.');}
+ if(key==='jouer/neant'){const target=uid(),removed=C.voidCurse(s,id,target);decision(s,i,'pouvoir_neant',{cible:target,avantagesRetires:removed});return res(removed.length?'🕯️ Malédiction du Néant : '+removed.length+' avantage(s) de '+tag(target)+' ont été détruits.':'🕯️ Malédiction du Néant consommée : la cible ne possédait aucun avantage.');}
  if(key==='jouer/oeil'){const result=C.eye(s,id);decision(s,i,'pouvoir_oeil',{jour:result.day});return res('👁️ Conseil du jour '+result.day+' — tes voix reçues (pondérées si un vote double a été activé) :\n'+result.rounds.map(v=>'Tour '+v.round+' : '+v.count+' voix').join('\n')+'\nL’identité des votants reste secrète.');}
  if(key==='jouer/pacte'){const target=uid();C.reservePacte(s,id,target);decision(s,i,'pouvoir_pacte_reserve',{cible:target});return res('🤝 Pacte réservé pour '+tag(target)+'. Il départagera l’égalité à la clôture seulement si elle persiste sur cette cible. Le jeton restera disponible sinon.');}
  if(key==='jouer/cadeau'){const target=uid();C.gift(s,id,target);decision(s,i,'pouvoir_cadeau',{cible:target});return res('🎁 Un de tes boucliers a été transféré à '+tag(target)+'.',[{...msg(target,'🎁 '+tag(id)+' t’a offert un bouclier nocturne. Il est ajouté à ton inventaire.'),privateNames:true}]);}
