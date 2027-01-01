@@ -1,31 +1,27 @@
-LA MAÎTRESSE DU JEU — Rééquilibrage des pouvoirs (V7.8)
-Correctif cumulatif : contient aussi le dernier correctif de la nuit blanche.
+LA MAÎTRESSE DU JEU — La Tempête du Néant
+Correctif cumulatif V7.8 : contient aussi le correctif de la nuit blanche et le rééquilibrage des pouvoirs (boucliers 10 % épreuves, 5 % missions, Malédiction du Néant 3 %).
 
+INSTALLATION
 1. Sauvegarder la base PostgreSQL et les deux fichiers actuellement déployés.
-2. Sur GitHub, remplacer UNIQUEMENT pacte.js et pacte-core.js ensemble par ceux de cette archive. Ne pas écraser d'éventuelles modifications personnelles ultérieures sans fusion.
-3. Redémarrer le bot sur ecloudserv. Les commandes Discord du serveur seront synchronisées au démarrage.
-4. Ne pas recréer le manoir, refaire le casting, réinitialiser la base ou relancer une phase déjà terminée. Les tirages passés et inventaires existants ne sont pas modifiés par l'installation. Le module /prédictions est préservé.
+2. Sur GitHub, remplacer UNIQUEMENT pacte.js et pacte-core.js ensemble. Si des modifications ultérieures sont présentes, ne pas les écraser sans fusion.
+3. Redémarrer ecloudserv. Les commandes Discord du serveur seront synchronisées au démarrage.
+4. Ne pas recréer le manoir, refaire le casting, réinitialiser la base ou relancer une phase déjà terminée. /prédictions est préservé.
 
-NOUVELLES PROBABILITÉS (récompense principale, à compter des prochains tirages)
-Gardien, épreuve :
-    Bouclier 10 %, indice 90 %.
-Gardien, mission :
-    Bouclier 5 %, indice 65 %, Cadeau empoisonné 15 %, Oeil du manoir 15 %.
-Ombre, épreuve ou mission :
-    Vision 23 %, Lame maudite 23 %, Oeil du manoir 23 %, Pacte renforcé 23 %,
-    Cadeau empoisonné 5 % (avec bouclier à offrir), Malédiction du Néant 3 %.
-Les bonus des missions sont inchangés : vote double 10 %, vote suspendu 10 %, aucun bonus 80 %.
-Les attributions manuelles et les événements spéciaux ne sont pas affectés.
+DÉCLENCHEMENT LE MATIN
+Après /manoir jour reveil, avant /manoir jour epreuve :
+/manoir tempete indice:TON INDICE VÉRIDIQUE confirmer:Oui
+L'indice est obligatoire, choisi par Esty, limité à 800 caractères. Seule Esty peut confirmer. Une seule Tempête par saison.
 
-MALÉDICTION DU NÉANT
-/manoir jouer neant membre:@Gardien
+Cette commande :
+- supprime intégralement l'inventaire inutilisé des joueurs actifs des deux camps, sans toucher aux Revenants, aux camps, aux résultats, aux missions, aux votes ou aux indices déjà communiqués ;
+- publie automatiquement une annonce immersive dans le salon des annonces ;
+- envoie le même indice en MP uniquement aux Gardiens actifs au déclenchement. Les Ombres et les Revenants ne reçoivent pas l'indice. Si un Gardien a ses MP fermés, il peut consulter /manoir jouer pouvoirs ; seuls les destinataires encore actifs et Gardiens peuvent le retrouver par cette commande ;
+- programme une réunion exceptionnelle des Ombres à l'heure nocturne configurée (22h30 Paris par défaut), même si une nuit de repos était prévue.
+- conserve un journal confidentiel et l'état de la tempête, y compris les inventaires retirés, sans publication des détails individuels.
 
-Réservée aux Ombres actives, pendant une nuit d'élimination ouverte. Elle efface tous les avantages inutilisés du Gardien actif ciblé (boucliers, jetons d'indices non délivrés, reliques et autres pouvoirs), sans l'éliminer. Aucun MP à la victime. L'Ombre reçoit le nombre d'avantages retirés et l'action est inscrite dans le journal confidentiel d'Esty. Le pouvoir coûte un jeton, même si l'inventaire visé est vide. Une seule Malédiction par nuit pour l'ensemble des Ombres. Les indices déjà communiqués, pouvoirs déjà activés, missions, votes, résultats, rôles et autres données ne sont pas effacés.
+Le soir, le bot ouvre automatiquement une nuit d'élimination via son cycle de 30 secondes si le verdict du Conseil normal est terminé, si la partie n'est ni en pause ni gagnée et si aucune nuit n'a déjà été ouverte. Si le verdict est en retard, la nuit s'ouvre après sa clôture le même jour. En cas d'arrêt du bot, l'automatisation ne peut pas s'exécuter tant qu'il n'est pas redémarré. L'ouverture manuelle reste possible via /manoir jour nuit (ou action:recrutement si encore disponible, au choix d'Esty) avant que l'automatisation ne se déclenche. La commande /manoir jour nuit action:repos est refusée ce jour-là. Le bot n'impose pas de victime : les Ombres votent et Esty clôture manuellement avec /manoir nuit cloturer. Les boucliers regagnés entre la tempête et la nuit restent valables.
+Les prochaines nuits reprennent le rythme normal. La Tempête ne se déclenche jamais en cas de trêve.
 
-La Lame maudite retire toujours un seul bouclier. Les règles de recrutement restent inchangées.
+Les joueurs conservent leurs rôles et les données de leur partie ; seule leur réserve d'avantages inutilisés est vidée. Le jeu de cartes Discord indépendant n'est pas modifié.
 
-Après installation, une nuit de repos fermée automatiquement suite à l'ancien bug de la nuit blanche peut encore être rouverte (avant le prochain réveil, si les conditions du correctif sont remplies) :
-/manoir jour nuit action:elimination
-ou /manoir jour nuit action:recrutement (une seule des deux).
-
-Validation locale : syntaxe OK, tests exhaustifs des 100 tirages par camp/source et tests de la malédiction (inventaire, confidentialité, limites) réussis. 44/46 tests réussis, deux échecs de simulation des rappels de missions existaient déjà sur la V7.8 originale. Aucun déploiement ni test sur serveur réel effectué.
+Validation locale : syntaxe OK, tests de confidentialité, ouverture automatique et unique, autorisations, nouvelle alternance nocturne, pouvoirs rares et malédiction passés. 45/47 tests réussis : les deux échecs de simulation des rappels de missions sont déjà présents sur la V7.8 originale. Non déployé, sans test de connexion au serveur réel.
