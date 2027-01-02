@@ -466,7 +466,7 @@ async function run(i,s,db){
   const clue=str('indice')?.trim(),r=current(s);
   fail(clue&&clue.length<=800,'Fournis un indice véridique non vide (800 caractères maximum).');
   fail(!stormRound(s),'La Tempête du Néant a déjà été déclenchée cette saison.');
-  C.canStep(s,'epreuve');
+  fail([1,2].includes(s.step),'Déclenche la tempête après le réveil et avant la publication des résultats, même si l’épreuve est ouverte.');
   fail(!C.holiday(s.date)&&!r.events?.includes('blanche'),'Impossible pendant une trêve.');
   fail(channel(s,'annonces'),'Salon des annonces introuvable.');
   const recipients=[...guardians(s)],removed={};

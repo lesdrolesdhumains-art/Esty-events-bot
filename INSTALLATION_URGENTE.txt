@@ -1,0 +1,10 @@
+CORRECTIF TEMPÊTE V2 — déclenchement après ouverture de l'épreuve
+Prévu pour le bot V7.8 avec le correctif Tempête du Néant déjà installé.
+Sauvegarder la base PostgreSQL et pacte.js, remplacer uniquement pacte.js sur GitHub puis redémarrer ecloudserv.
+Si pacte.js a été modifié indépendamment depuis le correctif Tempête, fusionner la modification au lieu d'écraser ces changements.
+Relancer /manoir tempete indice:TON INDICE confirmer:Oui.
+La commande accepte désormais les phases avant l'épreuve OU pendant l'épreuve ouverte, jusqu'à la publication des résultats. Elle ne modifie pas les réponses, missions, épreuve, votes, rôles ou la phase en cours.
+Le refus « Étape attendue : resultats » ne modifie pas la base et ne consomme pas la tempête.
+Ne pas lancer les résultats pour contourner ce refus, ne pas refaire le réveil ni l'épreuve.
+Tous les autres mécanismes de la Tempête restent identiques.
+Validation : 35 tests ciblés réussis, non déployé en ligne.
